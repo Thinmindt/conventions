@@ -6,9 +6,10 @@
 # gates: runs the repository's own gate, scripts/check.sh.
 # cites [<commit>]: checks every file:line in the text on stdin against the commit (HEAD by
 #        default): the file is tracked, the path names one file, the lines exist.
-# report <item-id>: reads the Build report on stdin and writes it to
-#        <exports>/builds/<timestamp>-<item-id>.md, where the Project Manager reads it. Without an
-#        exports path it prints the block and exits non-zero, so the owner can paste it instead.
+# report <item-id>: reads the Build report on stdin, adds the session's Usage line (usage.py) and
+#        writes both to <exports>/builds/<timestamp>-<item-id>.md, where the Project Manager reads
+#        them, and prints the Usage line. Without an exports path it prints the block and the line
+#        and exits non-zero, so the owner can paste them instead.
 # The workbench path is $WORKBENCH, or the one line of
 # ${XDG_CONFIG_HOME:-~/.config}/conventions/workbench; the exports path is $EXPORTS, or the one
 # line of ${XDG_CONFIG_HOME:-~/.config}/conventions/exports. Each is its own file.
@@ -123,6 +124,8 @@ report)
         echo "not a Build report for $id: no line starts with ${missing[*]}" >&2
         exit 1
     fi
+    usage=$(python3 -I "$(dirname "$0")/usage.py") || usage="Usage: not measured: usage.py failed"
+    block=$(printf '%s\n%s' "$block" "$usage")
     # From here on, a failure prints the block so nothing is lost: the owner pastes it instead.
     if ! exports=$(configured exports EXPORTS); then
         printf '%s\n' "$block"
@@ -138,6 +141,7 @@ report)
     file=$exports/builds/$(stamp)-$id.md
     printf '%s\n' "$block" >"$file"
     echo "report=$file"
+    printf '%s\n' "$usage"
     ;;
 *)
     echo "usage: build-item.sh version | locate <item-id> | gates | cites [<commit>] | report <item-id>" >&2

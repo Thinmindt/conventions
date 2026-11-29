@@ -91,9 +91,10 @@ expect "build-item: check.sh passes" pass "$(gates)"
 printf '#!/bin/bash\nexit 1\n' >"$gated/scripts/check.sh"
 expect "build-item: check.sh fails" fail "$(gates)"
 
-# build-item.sh report: writes the block on stdin to <exports>/builds/<timestamp>-<id>.md;
-# refuses a block missing a field; without an exports folder it prints the block.
-# SOURCE_DATE_EPOCH fixes the timestamp.
+# build-item.sh report: writes the block on stdin and the session's Usage line to
+# <exports>/builds/<timestamp>-<id>.md; refuses a block missing a field; without an exports folder
+# it prints the block. SOURCE_DATE_EPOCH fixes the timestamp and the Usage line's now; the
+# session is unset unless a test names one, so the session running the tests is not read.
 exports=$work/exports
 mkdir -p "$exports"
 block="Build report, bird-counter-7
@@ -113,14 +114,42 @@ Retrospective:
 Next: review the branch, push, open the pull request"
 report() {
     printf '%s\n' "$block" |
-        env -u EXPORTS XDG_CONFIG_HOME="$work/config" SOURCE_DATE_EPOCH=1000000000 "$@" \
+        env -u EXPORTS -u CLAUDE_CODE_SESSION_ID XDG_CONFIG_HOME="$work/config" \
+            CLAUDE_CONFIG_DIR="$work/claude" SOURCE_DATE_EPOCH=1000000000 "$@" \
             bash "$build" report bird-counter-7 2>&1 || true
 }
 expect "report: no exports configured, prints the block" yes \
     "$(report | grep -q '^Build report, bird-counter-7' && echo yes)"
 first=$exports/builds/2001-09-09T014640Z-bird-counter-7.md
-expect "report: EXPORTS set, file named by timestamp and id" "report=$first" "$(report EXPORTS="$exports")"
-expect "report: the file holds the block" yes "$(printf '%s\n' "$block" | cmp -s - "$first" && echo yes)"
+expect "report: EXPORTS set, file named by timestamp and id" "report=$first" "$(report EXPORTS="$exports" | head -n1)"
+unmeasured="Usage: not measured: CLAUDE_CODE_SESSION_ID is not set"
+expect "report: the file holds the block, then the Usage line" yes \
+    "$(printf '%s\n%s\n' "$block" "$unmeasured" | cmp -s - "$first" && echo yes)"
+
+# The Usage line: from the transcript's first entry to now; each model call once, though the
+# transcript writes a message in one entry per content block; the subagent's calls included; the
+# harness's <synthetic> messages and a half-written last line left out.
+session=$work/claude/projects/bird-counter/session-1
+mkdir -p "$session/subagents"
+call() {
+    printf '{"type":"assistant","timestamp":"2001-09-09T01:00:00Z","message":{"id":"%s","model":"%s",' "$1" "$2"
+    printf '"usage":{"input_tokens":%s,"cache_creation_input_tokens":%s,"cache_read_input_tokens":%s,"output_tokens":%s}}}\n' "${@:3}"
+}
+{
+    printf '{"type":"user","timestamp":"2001-09-09T00:16:40.000Z"}\n'
+    call m1 claude-opus-5-5 2 1000 20000 300
+    call m1 claude-opus-5-5 2 1000 20000 300
+    call m2 '<synthetic>' 0 0 0 0
+    printf '{"type":"assistant","timest'
+} >"$session.jsonl"
+call s1 claude-haiku-5-5 10 500 4000 1500 >"$session/subagents/agent-a1.jsonl"
+expect "report: the Usage line, printed" \
+    "Usage: 1h 30m since the session started; 2 model calls (1 in this session, 1 in 1 subagent); tokens: 1.8k output, 12 input, 1.5k cache writes, 24.0k cache reads; models: claude-opus-5-5 1, claude-haiku-5-5 1" \
+    "$(report EXPORTS="$exports" CLAUDE_CODE_SESSION_ID=session-1 | sed -n 2p)"
+expect "report: the Usage line ends the file" yes \
+    "$(tail -n1 "$first" | grep -q '^Usage: 1h 30m' && echo yes)"
+expect "report: a session with no transcript, not measured" yes \
+    "$(report EXPORTS="$exports" CLAUDE_CODE_SESSION_ID=session-2 | grep -q '^Usage: not measured: no transcript for session session-2' && echo yes)"
 expect "report: a missing exports folder prints the block" yes \
     "$(report EXPORTS="$work/absent" | grep -q '^Next: review the branch' && echo yes)"
 block=$(printf '%s\n' "$block" | grep -v '^Retrospective:')

@@ -213,6 +213,14 @@ Next: review the branch, push, open the pull request (body: <path>) | stopped: <
 REPORT
 ```
 
+The script adds one line after the block, `Usage:`, which the builder never writes: the session's
+time from its first transcript entry to the report, its model calls, its subagents' included, its
+tokens by kind (output, input, cache writes, cache reads) and the models that ran. It reads them
+from the session's transcript (`usage.py`, the session from `CLAUDE_CODE_SESSION_ID`), so the time
+counts waits on the owner and on queued tests too. When the transcript cannot be read, the line
+says `not measured` and why, and the report is written anyway. The script prints the line; the
+session's last message is the block followed by that line, copied as printed.
+
 The script writes `<exports>/builds/<timestamp>-<item-id>.md` and prints the path; the Project
 Manager reads it from there. The exports folder is wherever the owner mounts it, never the
 workbench; the script reads its path from `EXPORTS` or from the one line of

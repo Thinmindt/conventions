@@ -28,7 +28,8 @@ Three skills loaded when the work calls for them, and one the owner invokes:
   `skills/build-item/lenses/` that the diff calls for, reads it for practice, and
   `agents/finding-verifier.md` tries to refute what the panel found. It loops on a fail at most
   three times, and ends with a build report written to a dated file in the exports folder the
-  Project Manager reads. It never pushes, opens a pull request or writes to the workbench. The
+  Project Manager reads, closed by a line of the session's time and tokens that `usage.py` reads
+  from the session's transcript. It never pushes, opens a pull request or writes to the workbench. The
   workbench and exports paths live in `WORKBENCH` and `EXPORTS`, or in
   `${XDG_CONFIG_HOME:-~/.config}/conventions/workbench` and `.../conventions/exports`, one file
   each, outside every project. The lenses are rewritten for a diff from the expert lenses of
