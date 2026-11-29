@@ -6,8 +6,9 @@ transcript writes a message in several entries, one per content block, and it is
 time runs from the transcript's first entry to now, so it includes waits on the owner and on queued
 test runs.
 
-Usage: python3 -I usage.py      (the session is $CLAUDE_CODE_SESSION_ID, the config folder
-                                 $CLAUDE_CONFIG_DIR or ~/.claude, now $SOURCE_DATE_EPOCH or the clock)
+Usage: python3 -I usage.py
+The session is $CLAUDE_CODE_SESSION_ID, the config folder $CLAUDE_CONFIG_DIR or ~/.claude, and now
+$SOURCE_DATE_EPOCH or the clock.
 Prints one line. build-item.sh writes the report even when this fails, so none is lost to it.
 """
 
@@ -63,7 +64,8 @@ def usage_line(main: list[dict], subagents: list[list[dict]], now: datetime) -> 
         f"{amount(sum(call['usage'].get(key) or 0 for call in calls))} {label}"
         for key, label in TOKEN_KINDS.items()
     )
-    models = ", ".join(f"{model} {count}" for model, count in Counter(c["model"] for c in calls).most_common())
+    per_model = Counter(call["model"] for call in calls).most_common()
+    models = ", ".join(f"{model} {count}" for model, count in per_model)
     return (
         f"Usage: {duration((now - started).total_seconds())} since the session started; "
         f"{plural(len(calls), 'model call')} ({len(here)} in this session, "
