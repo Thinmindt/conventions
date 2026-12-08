@@ -64,11 +64,9 @@ flags=(--no-banner --no-color --redact --verbose --log-level warn)
 tree=$(mktemp -d)
 trap 'rm -rf "$tree"' EXIT
 git ls-files -z --cached --others --exclude-standard | tar --null -T - -cf - | tar -C "$tree" -xf -
-status=0
-(cd "$tree" && "$gitleaks" dir "${flags[@]}" .) || status=$?
-"$gitleaks" git "${flags[@]}" --log-opts="HEAD --not --remotes" . || status=$?
-if [ "$status" -ne 0 ]; then
-    echo "secrets: gitleaks exited $status, on a finding above or because it could not run" >&2
+if ! (cd "$tree" && "$gitleaks" dir "${flags[@]}" .) ||
+    ! "$gitleaks" git "${flags[@]}" --log-opts="HEAD --not --remotes" .; then
+    echo "secrets: gitleaks found a secret above, or could not run" >&2
     exit 1
 fi
 echo "secrets: none in tracked files or unpushed commits"

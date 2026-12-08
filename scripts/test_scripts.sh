@@ -221,7 +221,16 @@ git -C "$repo" config user.email tester@example.org
 echo "hello" >"$repo/notes.md"
 git -C "$repo" add -A
 git -C "$repo" commit -q -m "first"
-secrets() { bash "$repo/scripts/check_secrets.sh" >/dev/null 2>&1 && echo pass || echo fail; }
+# pass and fail are read from the check's closing line, so a failure must end in its message.
+secrets() {
+    local last
+    last=$(bash "$repo/scripts/check_secrets.sh" 2>&1 | tail -n1) || true
+    case $last in
+        *"none in tracked files or unpushed commits") echo pass ;;
+        *"found a secret above, or could not run") echo fail ;;
+        *) echo "$last" ;;
+    esac
+}
 expect "check_secrets: a clean repo with no remote" pass "$(secrets)"
 prefix=gh
 token="${prefix}p_$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')"
