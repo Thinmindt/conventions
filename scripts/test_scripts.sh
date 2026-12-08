@@ -238,6 +238,10 @@ secrets() {
 }
 failed_with() { case $1 in "1 secrets: "*"$2"*) echo yes ;; *) echo "$1" ;; esac; }
 expect "check_secrets: a clean repo with no remote" pass "$(secrets)"
+mkdir "$work/not-ours"
+secrets staging="$work/not-ours" tree="$work/not-ours" >/dev/null
+expect "check_secrets: a folder named in the environment is left alone" yes \
+    "$([ -d "$work/not-ours" ] && echo yes)"
 prefix=gh
 token="${prefix}p_$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 echo "token = $token" >"$repo/token.txt"
@@ -282,13 +286,14 @@ echo "token.txt:github-pat:1" >"$repo/.gitleaksignore"
 expect "check_secrets: an ignored fingerprint" pass "$(secrets)"
 
 # With no scanner in the cache, each way the install can fail stops the check with exit 1 and a
-# line that says why. Stubs: curl writes junk and exits with $curl_exit; uname names a platform;
-# sha256sum accepts anything; tar and unzip write part of the binary and fail, as a killed unpack
-# would.
+# line that says why. Stubs: curl writes junk to its -o file and exits with $curl_exit; uname
+# names a platform; sha256sum accepts anything; tar and unzip write part of the binary and fail,
+# as a killed unpack would.
 mkdir -p "$work/fetch" "$work/platform" "$work/unpack"
 cat >"$work/fetch/curl" <<'SH'
 #!/bin/bash
-echo junk >"$3"
+while [ "$1" != -o ]; do shift; done
+echo junk >"$2"
 exit "${curl_exit:-0}"
 SH
 printf '#!/bin/bash\necho Darwin arm64\n' >"$work/platform/uname"
