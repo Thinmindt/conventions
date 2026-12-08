@@ -232,7 +232,7 @@ secrets() {
     got=$(check_secrets "$@")
     case $got in
         "0 secrets: none in tracked files or unpushed commits") echo pass ;;
-        "1 secrets: "*"found a secret above, or could not run") echo fail ;;
+        "1 secrets: "*"found a secret above, or could not run; only the owner adds entries to .gitleaksignore") echo fail ;;
         *) echo "$got" ;;
     esac
 }
@@ -292,7 +292,8 @@ expect "check_secrets: an ignored fingerprint" pass "$(secrets)"
 mkdir -p "$work/fetch" "$work/platform" "$work/unpack"
 cat >"$work/fetch/curl" <<'SH'
 #!/bin/bash
-while [ "$1" != -o ]; do shift; done
+while [ $# -gt 0 ] && [ "$1" != -o ]; do shift; done
+[ $# -ge 2 ] || exit 2
 echo junk >"$2"
 exit "${curl_exit:-0}"
 SH
@@ -311,6 +312,8 @@ chmod +x "$6/$4"
 exit 1
 SH
 chmod +x "$work"/fetch/* "$work"/platform/* "$work"/unpack/*
+expect "check_secrets: the curl stub stops when there is no -o" 2 \
+    "$(timeout 5 "$work/fetch/curl" --output "$work/x" >/dev/null 2>&1; echo $?)"
 fetch() { check_secrets PATH="$work/fetch:$PATH" XDG_CACHE_HOME="$work/cache" "$@"; }
 expect "check_secrets: a platform with no pinned scanner" yes \
     "$(failed_with "$(fetch PATH="$work/platform:$PATH")" 'no pinned')"
