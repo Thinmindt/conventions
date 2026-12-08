@@ -128,6 +128,15 @@ Without either, as on CI or in a fresh clone, the check passes and says nothing 
 If the project's copy has drifted from the template, bring it back and move the difference into
 `private_terms.sh`. A project with no copy gets one as part of the audit.
 
+Every project with a gate script, public or private, also carries `scripts/check_secrets.sh`,
+copied unchanged from `check_secrets.sh` in this skill's directory and run by the gate after the
+privacy check where there is one. It scans the same files and the unpushed commits with the
+scanner pinned in the script, by version and hash, which the first run downloads (offline, that
+first run fails). A project with no copy gets one as part of the audit, and a drifted copy is
+brought back. A finding is a secret until the owner says otherwise: an entry in the ignore file
+the script's header names is the owner's decision, so a proposed one goes under "Needs the
+owner", never into the file to make the gate pass.
+
 **General.** A stranger with different hardware and different settings should be able to follow
 every tracked document. Look for:
 

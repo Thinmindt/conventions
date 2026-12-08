@@ -1,6 +1,6 @@
 #!/bin/bash
-# Exercises doc-audit.sh, build-item.sh, the check_private.sh template and check_examples.sh in
-# throwaway directories.
+# Exercises doc-audit.sh, build-item.sh, the check_private.sh and check_secrets.sh templates and
+# check_examples.sh in throwaway directories.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
@@ -208,6 +208,128 @@ expect "check_private: term from private_terms.sh" fail "$(status)"
 rm "$repo/draft.md"
 git -C "$repo" -c user.email=me@zanzibar.example commit -q --allow-empty -m "second"
 expect "check_private: term in an unpushed commit's author" fail "$(status)"
+
+# check_secrets.sh, with the pinned scanner, in a throwaway repo. The token is put together here at
+# run time, so no scanner finds one in this file.
+repo=$work/secrets
+mkdir -p "$repo/scripts"
+cp "$root/skills/doc-audit/check_secrets.sh" "$repo/scripts/"
+git -C "$repo" init -q
+git -C "$repo" config user.name Tester
+git -C "$repo" config user.email tester@example.org
+echo "hello" >"$repo/notes.md"
+git -C "$repo" add -A
+git -C "$repo" commit -q -m "first"
+# Runs the check with the env assignments given and prints its exit status and its last line.
+check_secrets() {
+    local out rc=0
+    out=$(env "$@" bash "$repo/scripts/check_secrets.sh" 2>&1) || rc=$?
+    echo "$rc ${out##*$'\n'}"
+}
+# pass is exit 0 with the all-clear; fail is exit 1 with the closing message.
+secrets() {
+    local got
+    got=$(check_secrets "$@")
+    case $got in
+        "0 secrets: none in tracked files or unpushed commits") echo pass ;;
+        "1 secrets: "*"found a secret above, or could not run; only the owner adds entries to .gitleaksignore") echo fail ;;
+        *) echo "$got" ;;
+    esac
+}
+failed_with() { case $1 in "1 secrets: "*"$2"*) echo yes ;; *) echo "$1" ;; esac; }
+expect "check_secrets: a clean repo with no remote" pass "$(secrets)"
+mkdir "$work/not-ours"
+secrets staging="$work/not-ours" tree="$work/not-ours" >/dev/null
+expect "check_secrets: a folder named in the environment is left alone" yes \
+    "$([ -d "$work/not-ours" ] && echo yes)"
+prefix=gh
+token="${prefix}p_$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+echo "token = $token" >"$repo/token.txt"
+expect "check_secrets: a token in an untracked file" fail "$(secrets)"
+out=$(bash "$repo/scripts/check_secrets.sh" 2>&1 || true)
+expect "check_secrets: the finding names the file, not the token" yes \
+    "$([[ $out == *"token.txt"* && $out != *"$token"* ]] && echo yes)"
+rm "$repo/token.txt"
+printf 'secret.env\n' >"$repo/.gitignore"
+echo "token = $token" >"$repo/secret.env"
+expect "check_secrets: a token in an ignored file is not read" pass "$(secrets)"
+mkdir -p "$repo/nested"
+git -C "$repo/nested" init -q
+printf '.env\n' >"$repo/nested/.gitignore"
+echo "token = $token" >"$repo/nested/.env"
+expect "check_secrets: a token ignored by a nested repo is not read" pass "$(secrets)"
+rm -rf "$repo/nested"
+rm "$repo/notes.md"
+expect "check_secrets: a tracked file deleted from the tree" pass "$(secrets)"
+git -C "$repo" checkout -q notes.md
+echo "token = $token # gitleaks:allow" >"$repo/allow.txt"
+expect "check_secrets: an inline allow comment is not honored" fail "$(secrets)"
+rm "$repo/allow.txt"
+printf '[allowlist]\npaths = ["token.txt"]\n' >"$repo/.gitleaks.toml"
+expect "check_secrets: a repo's own scanner config is refused" yes "$(failed_with "$(check_secrets)" refused)"
+rm "$repo/.gitleaks.toml"
+git -C "$repo" add .gitignore
+git -C "$repo" commit -q -m "ignore secret.env"
+git init -q --bare "$work/secrets-remote.git"
+git -C "$repo" remote add origin "$work/secrets-remote.git"
+git -C "$repo" push -q origin HEAD
+echo "token = $token" >"$repo/token.txt"
+git -C "$repo" add token.txt
+git -C "$repo" commit -q -m "add the token"
+git -C "$repo" rm -q token.txt
+git -C "$repo" commit -q -m "remove the token"
+expect "check_secrets: the token in a commit on top of pushed ones" fail "$(secrets)"
+git -C "$repo" push -q origin HEAD
+expect "check_secrets: the commit pushed, the tree clean" pass "$(secrets)"
+echo "token = $token" >"$repo/token.txt"
+echo "token.txt:github-pat:1" >"$repo/.gitleaksignore"
+expect "check_secrets: an ignored fingerprint" pass "$(secrets)"
+
+# With no scanner in the cache, each way the install can fail stops the check with exit 1 and a
+# line that says why. Stubs: curl writes junk to its -o file and exits with $curl_exit; uname
+# names a platform; sha256sum accepts anything; tar and unzip write part of the binary and fail,
+# as a killed unpack would.
+mkdir -p "$work/fetch" "$work/platform" "$work/unpack"
+cat >"$work/fetch/curl" <<'SH'
+#!/bin/bash
+while [ $# -gt 0 ] && [ "$1" != -o ]; do shift; done
+[ $# -ge 2 ] || exit 2
+echo junk >"$2"
+exit "${curl_exit:-0}"
+SH
+printf '#!/bin/bash\necho Darwin arm64\n' >"$work/platform/uname"
+printf '#!/bin/bash\nexit 0\n' >"$work/unpack/sha256sum"
+cat >"$work/unpack/tar" <<'SH'
+#!/bin/bash
+echo part >"$4/$5"
+chmod +x "$4/$5"
+exit 1
+SH
+cat >"$work/unpack/unzip" <<'SH'
+#!/bin/bash
+echo part >"$6/$4"
+chmod +x "$6/$4"
+exit 1
+SH
+chmod +x "$work"/fetch/* "$work"/platform/* "$work"/unpack/*
+expect "check_secrets: the curl stub stops when there is no -o" 2 \
+    "$(timeout 5 "$work/fetch/curl" --output "$work/x" >/dev/null 2>&1; echo $?)"
+fetch() { check_secrets PATH="$work/fetch:$PATH" XDG_CACHE_HOME="$work/cache" "$@"; }
+expect "check_secrets: a platform with no pinned scanner" yes \
+    "$(failed_with "$(fetch PATH="$work/platform:$PATH")" 'no pinned')"
+expect "check_secrets: a failed download" yes \
+    "$(failed_with "$(fetch curl_exit=22)" 'could not download')"
+expect "check_secrets: a download that fails its hash" yes \
+    "$(failed_with "$(fetch)" 'does not match its pinned sha256')"
+fetch PATH="$work/unpack:$work/fetch:$PATH" >/dev/null
+expect "check_secrets: a failed unpack leaves nothing in the cache" "" \
+    "$(ls -A "$work/cache/conventions/"*/)"
+# A cached scanner that cannot run: the version folder is <scanner>-<version>, and the stub sits
+# under the scanner's name with and without .exe, so it is found on every platform.
+dir=$(echo "$work/cache/conventions/"*)
+name=$(basename "$dir")
+for bin in "$dir/${name%-*}" "$dir/${name%-*}.exe"; do printf '#!/bin/bash\nexit 2\n' >"$bin"; chmod +x "$bin"; done
+expect "check_secrets: a cached scanner that cannot run" fail "$(secrets XDG_CACHE_HOME="$work/cache")"
 
 # check_examples.sh: a fragment that follows the guide passes; one that breaks it, or does not
 # parse, fails at the skill's own line.
