@@ -18,7 +18,7 @@ Three skills loaded when the work calls for them, and one the owner invokes:
   nothing private, nothing tied to one installation or one person's settings. It carries
   `check_private.sh`, the privacy check every public project copies into `scripts/` unchanged (a
   project adds its own terms with `scripts/private_terms.sh`), and `check_secrets.sh`, the secret
-  scan copied the same way.
+  scan every project with a gate copies the same way, public or private.
 
 - **build-item** — `/build-item <item-id>`, or the owner asking Claude to build an item by its id
   (never on Claude's own initiative), the owner's side of the loop with their Project
