@@ -209,7 +209,7 @@ rm "$repo/draft.md"
 git -C "$repo" -c user.email=me@zanzibar.example commit -q --allow-empty -m "second"
 expect "check_private: term in an unpushed commit's author" fail "$(status)"
 
-# check_secrets.sh, with the pinned gitleaks: fails on a token in an untracked file or an unpushed
+# check_secrets.sh, with the pinned scanner: fails on a token in an untracked file or an unpushed
 # commit, passes once that commit is on a remote, and skips an ignored fingerprint. The token is
 # put together here at run time, so no scanner finds one in this file.
 repo=$work/secrets
@@ -240,7 +240,7 @@ echo "token = $token" >"$repo/token.txt"
 echo "token.txt:github-pat:1" >"$repo/.gitleaksignore"
 expect "check_secrets: an ignored fingerprint" pass "$(secrets)"
 
-# With no gitleaks in the cache, a platform with no pinned build, a failed download and a download
+# With no scanner in the cache, a platform with no pinned build, a failed download and a download
 # that fails its hash each stop the check and say so. A stub curl writes junk and exits with
 # $curl_exit; a stub uname names a platform.
 mkdir -p "$work/fetch" "$work/platform"
@@ -252,10 +252,10 @@ SH
 printf '#!/bin/bash\necho Darwin arm64\n' >"$work/platform/uname"
 chmod +x "$work/fetch/curl" "$work/platform/uname"
 fetch() { env PATH="$work/fetch:$PATH" XDG_CACHE_HOME="$work/cache" "$@" bash "$repo/scripts/check_secrets.sh" 2>&1 || true; }
-expect "check_secrets: a platform with no pinned gitleaks" yes \
-    "$(fetch PATH="$work/platform:$PATH" | grep -q 'no pinned gitleaks for Darwin arm64' && echo yes)"
+expect "check_secrets: a platform with no pinned scanner" yes \
+    "$(fetch PATH="$work/platform:$PATH" | grep -q 'no pinned .* for Darwin arm64' && echo yes)"
 expect "check_secrets: a failed download" yes \
-    "$(fetch curl_exit=22 | grep -q 'could not download gitleaks' && echo yes)"
+    "$(fetch curl_exit=22 | grep -q 'could not download' && echo yes)"
 expect "check_secrets: a download that fails its hash" yes \
     "$(fetch | grep -q 'does not match its pinned sha256' && echo yes)"
 

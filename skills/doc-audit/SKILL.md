@@ -129,10 +129,10 @@ If the project's copy has drifted from the template, bring it back and move the 
 `private_terms.sh`. A project with no copy gets one as part of the audit.
 
 Beside it the gate runs `scripts/check_secrets.sh`, copied unchanged from `check_secrets.sh` in
-this skill's directory. It scans the same files and the unpushed commits with gitleaks, at the
-version and hashes pinned in the script, which the first run downloads (offline, that first run
-fails). Reviewed false positives go in `.gitleaksignore`. A project with no copy gets one as part
-of the audit, and a drifted copy is brought back.
+this skill's directory. It scans the same files and the unpushed commits with the scanner pinned
+in the script, by version and hash, which the first run downloads (offline, that first run fails).
+Reviewed false positives go in the ignore file the script's header names. A project with no copy
+gets one as part of the audit, and a drifted copy is brought back.
 
 **General.** A stranger with different hardware and different settings should be able to follow
 every tracked document. Look for:

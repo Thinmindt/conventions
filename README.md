@@ -55,7 +55,7 @@ that their copies still match the templates), the JSON files parse, shellcheck, 
 which parses every `python` example in the skills and runs ruff over them with the rules the guide
 itself states, and `scripts/test_scripts.sh`, which exercises the scripts, `build-item.sh`
 included, in throwaway directories. It needs `uv`; the tools run through `uvx` at pinned versions,
-and gitleaks comes from the secret scan's own download.
+and the secret scanner comes from the scan's own download.
 
 ## Installing
 
@@ -74,9 +74,9 @@ This project follows [the conventions style guide](https://github.com/Thinmindt/
 
 `scripts/check_private.sh` and `scripts/check_secrets.sh` are the two files a project copies,
 unchanged, from `skills/doc-audit/`, and its `scripts/check.sh` runs both. The private terms live
-outside the copy. The secret scan runs gitleaks at the version pinned in the script, which the
-first run downloads into `~/.cache/conventions/`; offline, that first run fails. Reviewed false
-positives go in `.gitleaksignore`.
+outside the copy. The secret scan runs the scanner pinned in the script, which the first run
+downloads into `~/.cache/conventions/`; offline, that first run fails. Reviewed false positives
+go in the ignore file the script's header names.
 
 ## Updating
 
