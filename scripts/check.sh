@@ -8,10 +8,13 @@ codespell=(uvx codespell==2.4.3)
 files() { git ls-files -z --cached --others --exclude-standard "$@"; }
 
 bash scripts/check_private.sh
-if ! cmp -s skills/doc-audit/check_private.sh scripts/check_private.sh; then
-    echo "scripts/check_private.sh has drifted from the template in skills/doc-audit/" >&2
-    exit 1
-fi
+bash scripts/check_secrets.sh
+for copy in check_private.sh check_secrets.sh; do
+    if ! cmp -s "skills/doc-audit/$copy" "scripts/$copy"; then
+        echo "scripts/$copy has drifted from the template in skills/doc-audit/" >&2
+        exit 1
+    fi
+done
 files '*.json' | xargs -0 -n1 python3 -m json.tool >/dev/null
 files '*.sh' | xargs -0 "${shellcheck[@]}"
 files | xargs -0 "${codespell[@]}"

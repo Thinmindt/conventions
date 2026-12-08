@@ -16,8 +16,9 @@ Three skills loaded when the work calls for them, and one the owner invokes:
   code and the machine, current (plans are the plan as it stands, history archived), each fact in
   one place, shaped so a stranger could draw the system from it, readable in measured budgets,
   nothing private, nothing tied to one installation or one person's settings. It carries
-  `check_private.sh`, the privacy check every public project copies into `scripts/` unchanged; a
-  project adds its own terms with `scripts/private_terms.sh`.
+  `check_private.sh`, the privacy check every public project copies into `scripts/` unchanged (a
+  project adds its own terms with `scripts/private_terms.sh`), and `check_secrets.sh`, the secret
+  scan copied the same way.
 
 - **build-item** — `/build-item <item-id>`, or the owner asking Claude to build an item by its id
   (never on Claude's own initiative), the owner's side of the loop with their Project
@@ -49,11 +50,12 @@ of that date.
 
 ## Checks
 
-`scripts/check.sh` runs every gate, locally and in CI: the privacy check (and that its copy still
-matches the template), the JSON files parse, shellcheck, codespell, `scripts/check_examples.sh`,
+`scripts/check.sh` runs every gate, locally and in CI: the privacy check and the secret scan (and
+that their copies still match the templates), the JSON files parse, shellcheck, codespell, `scripts/check_examples.sh`,
 which parses every `python` example in the skills and runs ruff over them with the rules the guide
 itself states, and `scripts/test_scripts.sh`, which exercises the scripts, `build-item.sh`
-included, in throwaway directories. It needs `uv`; the tools run through `uvx` at pinned versions.
+included, in throwaway directories. It needs `uv`; the tools run through `uvx` at pinned versions,
+and gitleaks comes from the secret scan's own download.
 
 ## Installing
 
@@ -70,8 +72,11 @@ A project's `docs/STYLE.md` links to the guide instead of carrying a copy:
 This project follows [the conventions style guide](https://github.com/Thinmindt/conventions/blob/main/skills/python-style/SKILL.md).
 ```
 
-`scripts/check_private.sh` is the one file a project copies, unchanged, from
-`skills/doc-audit/`; its terms live outside the copy.
+`scripts/check_private.sh` and `scripts/check_secrets.sh` are the two files a project copies,
+unchanged, from `skills/doc-audit/`, and its `scripts/check.sh` runs both. The private terms live
+outside the copy. The secret scan runs gitleaks at the version pinned in the script, which the
+first run downloads into `~/.cache/conventions/`; offline, that first run fails. Reviewed false
+positives go in `.gitleaksignore`.
 
 ## Updating
 

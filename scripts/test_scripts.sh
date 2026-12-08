@@ -1,6 +1,6 @@
 #!/bin/bash
-# Exercises doc-audit.sh, build-item.sh, the check_private.sh template and check_examples.sh in
-# throwaway directories.
+# Exercises doc-audit.sh, build-item.sh, the check_private.sh and check_secrets.sh templates and
+# check_examples.sh in throwaway directories.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
@@ -208,6 +208,56 @@ expect "check_private: term from private_terms.sh" fail "$(status)"
 rm "$repo/draft.md"
 git -C "$repo" -c user.email=me@zanzibar.example commit -q --allow-empty -m "second"
 expect "check_private: term in an unpushed commit's author" fail "$(status)"
+
+# check_secrets.sh, with the pinned gitleaks: fails on a token in an untracked file or an unpushed
+# commit, passes once that commit is on a remote, and skips an ignored fingerprint. The token is
+# put together here at run time, so no scanner finds one in this file.
+repo=$work/secrets
+mkdir -p "$repo/scripts"
+cp "$root/skills/doc-audit/check_secrets.sh" "$repo/scripts/"
+git -C "$repo" init -q
+git -C "$repo" config user.name Tester
+git -C "$repo" config user.email tester@example.org
+echo "hello" >"$repo/notes.md"
+git -C "$repo" add -A
+git -C "$repo" commit -q -m "first"
+secrets() { bash "$repo/scripts/check_secrets.sh" >/dev/null 2>&1 && echo pass || echo fail; }
+expect "check_secrets: a clean repo with no remote" pass "$(secrets)"
+prefix=gh
+token="${prefix}p_$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+echo "token = $token" >"$repo/token.txt"
+expect "check_secrets: a token in an untracked file" fail "$(secrets)"
+git -C "$repo" add token.txt
+git -C "$repo" commit -q -m "add the token"
+git -C "$repo" rm -q token.txt
+git -C "$repo" commit -q -m "remove the token"
+expect "check_secrets: the token in an unpushed commit" fail "$(secrets)"
+git init -q --bare "$work/secrets-remote.git"
+git -C "$repo" remote add origin "$work/secrets-remote.git"
+git -C "$repo" push -q origin HEAD
+expect "check_secrets: the commit pushed, the tree clean" pass "$(secrets)"
+echo "token = $token" >"$repo/token.txt"
+echo "token.txt:github-pat:1" >"$repo/.gitleaksignore"
+expect "check_secrets: an ignored fingerprint" pass "$(secrets)"
+
+# With no gitleaks in the cache, a platform with no pinned build, a failed download and a download
+# that fails its hash each stop the check and say so. A stub curl writes junk and exits with
+# $curl_exit; a stub uname names a platform.
+mkdir -p "$work/fetch" "$work/platform"
+cat >"$work/fetch/curl" <<'SH'
+#!/bin/bash
+echo junk >"$3"
+exit "${curl_exit:-0}"
+SH
+printf '#!/bin/bash\necho Darwin arm64\n' >"$work/platform/uname"
+chmod +x "$work/fetch/curl" "$work/platform/uname"
+fetch() { env PATH="$work/fetch:$PATH" XDG_CACHE_HOME="$work/cache" "$@" bash "$repo/scripts/check_secrets.sh" 2>&1 || true; }
+expect "check_secrets: a platform with no pinned gitleaks" yes \
+    "$(fetch PATH="$work/platform:$PATH" | grep -q 'no pinned gitleaks for Darwin arm64' && echo yes)"
+expect "check_secrets: a failed download" yes \
+    "$(fetch curl_exit=22 | grep -q 'could not download gitleaks' && echo yes)"
+expect "check_secrets: a download that fails its hash" yes \
+    "$(fetch | grep -q 'does not match its pinned sha256' && echo yes)"
 
 # check_examples.sh: a fragment that follows the guide passes; one that breaks it, or does not
 # parse, fails at the skill's own line.
