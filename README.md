@@ -75,8 +75,8 @@ This project follows [the conventions style guide](https://github.com/Thinmindt/
 `scripts/check_private.sh` and `scripts/check_secrets.sh` are the two files a project copies,
 unchanged, from `skills/doc-audit/`, and its `scripts/check.sh` runs both. The private terms live
 outside the copy. The secret scan runs the scanner pinned in the script, which the first run
-downloads into `~/.cache/conventions/`; offline, that first run fails. Reviewed false positives
-go in the ignore file the script's header names.
+downloads into `~/.cache/conventions/`; offline, that first run fails. A false positive the owner
+has reviewed goes in the ignore file the script's header names.
 
 ## Updating
 
