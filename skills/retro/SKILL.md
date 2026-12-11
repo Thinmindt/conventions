@@ -52,8 +52,8 @@ Patterns that recur, to test each shortfall against:
 
 - a conclusion generalised from one observation, where the code paths were not read
 - a cheap safeguard removed because the case it guards seemed too unlikely
-- a document promising what no test enforces
-- only the case at hand tested, when the documentation names others
+- a document's promise with no test, or a test of only the case at hand (python-style, "An
+  invariant a document states gets a test")
 - a proxy measured instead of the goal (a process that is up, when the goal is its work getting
   done)
 - work called done before it was reviewed
@@ -64,7 +64,7 @@ Patterns that recur, to test each shortfall against:
 |---|---|
 | checkable by a machine | a gate: a test, a lint rule, a check script, as well as any text |
 | true of any Python project, and it cost something once | python-traps |
-| how to write code or documents anywhere | python-style, and every project's `docs/STYLE.md` copy |
+| how to write code or documents anywhere | python-style |
 | about this project's code, hardware or workflow | the project's `CLAUDE.md`; its rationale in the design document |
 | how the owner wants the work done | agent memory, as feedback, with the reason |
 | a one-off | nowhere; say so |
@@ -88,9 +88,8 @@ so is a result. State each miss and its cost plainly, neither softened nor drama
 ## Apply what the owner picks
 
 - Tracked changes go on a branch and follow the target repository's rules: its gates, a version
-  bump for a plugin, `docs/STYLE.md` copies kept identical to python-style. Push nothing.
-- Check the changes by kind before handing them over: documents get the doc-audit checks, scoped
-  to what changed; code gets a code review.
+  bump for a plugin. Push nothing.
+- Check the changes before handing them over, as doc-audit's "Between audits" says.
 - Memory is edited in place, updating an existing memory rather than adding a duplicate.
 - Report where each change landed and what still needs the owner: a review, a merge, a
   reinstall.

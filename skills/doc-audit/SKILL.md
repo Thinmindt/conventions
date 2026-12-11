@@ -114,16 +114,14 @@ over budget is a finding, and the fix is a shorter sentence, a list, a paragraph
 argument turns, or detail moved down a tier, never the evidence cut. Evidence after `--detail` is
 measured for information; long sentences belong there, not above it.
 
-Beside the numbers, read the top tier's prose for its register (python-style, "The register
-follows the tier"): a figure in a README's prose, an aside in parentheses, or "the maintainer"
-where "you" would do is a finding there. The fix moves the figure to its table or the evidence and
-rewrites the sentence to the reader.
+Beside the numbers, read the top tier's prose for its register: a sentence out of the register
+python-style's "The register follows the tier" sets is a finding there.
 
-Then read each document's opening as a stranger would, rendered (above): does it say which question it answers, does it
-show the whole shape before the parts, is there an example of each artifact it describes, and are its words the
-glossary's? After a large change, run a cold read: an agent started with no memory of the project
-reads the opening for five minutes and lists what it could not answer, and each answer goes into
-the document.
+Then read each document's opening as a stranger would, rendered (above): does it say which
+question it answers, does it show the whole shape before the parts, is there an example of each
+artifact it describes, and are its words the glossary's? After a large change, run a cold read:
+an agent started with no memory of the project reads the opening for five minutes and lists what
+it could not answer, and each answer goes into the document.
 
 **Safe to publish.** Look for everything python-traps' "A public repository" keeps out of tracked
 files and commits; anything private moves to a gitignored file. If it has already been pushed,
@@ -163,11 +161,9 @@ every tracked document. Look for:
   requirement every installation must meet, and say which choices would change how well the
   project works.
 - One installation's own record: its counts, progress, free space, incidents, hardware and
-  services, and phrasing such as "this installation's" or "the owner's". Tracked documents
-  describe the project, not the setup it was built on, so err on the side of sharing less. A
-  dated measurement may stay where it justifies a default, without saying whose setup it came
-  from; the rest goes in a gitignored local note. Each installation works out its own details,
-  and another one's are noise, more so with more than one contributor.
+  services, and phrasing such as "this installation's" or "the owner's". It goes in a gitignored
+  local note (python-traps, "Tracked files are written for a stranger"); err on the side of
+  sharing less.
 - Evidence cut down in the name of generality. A measurement or an incident that justifies a
   decision keeps its numbers and its date (python-style, "Written for a person"); generality
   removes whose setup it was, not how big it was.
