@@ -1,7 +1,7 @@
 # conventions
 
 A Claude Code plugin carrying how code is written in every project, whatever machine it runs on.
-Four skills, loaded when the work calls for them:
+Four skills loaded when the work calls for them, and one the owner invokes:
 
 - **python-style** — the Python style guide: naming over narration, what a comment may say,
   docstrings, logging, interfaces versus internals (hardware behind a boundary), errors, tests,
@@ -16,15 +16,33 @@ Four skills, loaded when the work calls for them:
   code and the machine, current (plans are the plan as it stands, history archived), each fact in
   one place, shaped so a stranger could draw the system from it, readable in measured budgets,
   nothing private, nothing tied to one installation or one person's settings. It carries
-  `check_private.sh`, the privacy check every public project copies into `scripts/` unchanged; a
-  project adds its own terms with `scripts/private_terms.sh`. Beside it, `readability.py`
-  measures prose against the budgets, and `render.py` screenshots a Markdown file as GitHub
-  shows it, diagrams included.
+  `check_private.sh`, the privacy check every public project copies into `scripts/` unchanged (a
+  project adds its own terms with `scripts/private_terms.sh`), and `check_secrets.sh`, the secret
+  scan every project with a gate copies the same way, public or private. Beside them,
+  `readability.py` measures prose against the budgets, and `render.py` screenshots a Markdown file
+  as GitHub shows it, diagrams included.
 - **retro** — a retrospective when a session wraps up: what fell short and why it got through,
   what worked, what cost time, turned into proposed changes, each put where it will be enforced
   (a gate, a test, the agent guide, python-traps or python-style, or agent memory). Claude offers
   it at the end of a session or after a review finds what the gates missed; the owner picks what
   is applied.
+
+- **build-item** — `/build-item <item-id>`, or the owner asking Claude to build an item by its id
+  (never on Claude's own initiative), the owner's side of the loop with their Project
+  Manager agent: it reads one agreed work item from the Project Manager's workbench, builds it to
+  its acceptance criteria on a branch named for it in the current checkout, runs the repository's
+  gates, and hands the diff to fresh read-only readers: `agents/item-reviewer.md` judges it against
+  the criteria, a panel of `agents/practice-reviewer.md`, one per lens in
+  `skills/build-item/lenses/` that the diff calls for, reads it for practice, and
+  `agents/finding-verifier.md` tries to refute what the panel found. It loops on a fail at most
+  three times, and ends with a build report written to a dated file in the exports folder the
+  Project Manager reads, closed by a line of the session's time and tokens that `usage.py` reads
+  from the session's transcript. It never pushes, opens a pull request or writes to the workbench. The
+  workbench and exports paths live in `WORKBENCH` and `EXPORTS`, or in
+  `${XDG_CONFIG_HOME:-~/.config}/conventions/workbench` and `.../conventions/exports`, one file
+  each, outside every project. The lenses are rewritten for a diff from the expert lenses of
+  NanoClaw's architect agent template, and `cites.py` is a smaller form of that agent's citation
+  check.
 
 A session-start hook reminds Claude to offer the audit when a project with a `CLAUDE.md` or a
 `docs/` directory has not had one for 30 days (`DOC_AUDIT_DAYS` changes that). The date of the
@@ -39,12 +57,13 @@ of that date.
 
 ## Checks
 
-`scripts/check.sh` runs every gate, locally and in CI: the privacy check (and that its copy still
-matches the template), the JSON files parse, shellcheck, codespell, `scripts/check_examples.sh`,
+`scripts/check.sh` runs every gate, locally and in CI: the privacy check and the secret scan (and
+that their copies still match the templates), the JSON files parse, shellcheck, codespell, `scripts/check_examples.sh`,
 which parses every `python` example in the skills and runs ruff over them with the rules the guide
-itself states, and `scripts/test_scripts.sh`, which exercises the scripts in throwaway
-directories. `scripts/test_readability.py` pins what `readability.py` counts as prose. It needs
-`uv`; the tools run through `uvx` at pinned versions.
+itself states, and `scripts/test_scripts.sh`, which exercises the scripts, `build-item.sh`
+included, in throwaway directories. `scripts/test_readability.py` pins what `readability.py`
+counts as prose. It needs `uv`; the tools run through `uvx` at pinned versions, and the secret
+scanner comes from the scan's own download.
 
 ## Installing
 
@@ -61,8 +80,11 @@ A project's `docs/STYLE.md` links to the guide instead of carrying a copy:
 This project follows [the conventions style guide](https://github.com/Thinmindt/conventions/blob/main/skills/python-style/SKILL.md).
 ```
 
-`scripts/check_private.sh` is the one file a project copies, unchanged, from
-`skills/doc-audit/`; its terms live outside the copy.
+`scripts/check_private.sh` and `scripts/check_secrets.sh` are the two files a project copies,
+unchanged, from `skills/doc-audit/`, and its `scripts/check.sh` runs both. The private terms live
+outside the copy. The secret scan runs the scanner pinned in the script, which the first run
+downloads into `~/.cache/conventions/`; offline, that first run fails. A false positive the owner
+has reviewed goes in the ignore file the script's header names.
 
 ## Developing
 

@@ -1,6 +1,7 @@
 ---
 name: doc-audit
 description: A hard look at every document in a project — tracked docs, local notes, to-do lists, agent memory and the install instructions of companion repos — so that each is true to the code and the machine, current (plans are the plan as it stands, history archived), stated once in the place it is most useful, shaped so a stranger could draw the system from it, readable by a person in a hurry, safe to publish, and free of one installation's or one person's settings. Use when the session-start reminder says an audit is due, or when asked. During other work, when you notice a document that contradicts the code or the machine, a plan that is no longer the plan, a fact stated in two places, a design document whose entries read in the order they were written, or a private or installation-specific detail in a tracked file, say so and offer this audit; do not start it unasked.
+allowed-tools: Bash(bash ${CLAUDE_SKILL_DIR}/doc-audit.sh *), Bash(python3 ${CLAUDE_SKILL_DIR}/readability.py *)
 ---
 
 # Documentation audit
@@ -56,12 +57,8 @@ Where two documents disagree, reality decides, not the newer document.
 
 **Current.**
 
-- A plan document holds only the present plan: what is decided, what is next, what is open.
-  Finished items, the history behind decisions and measurements that fed a decision now made
-  move **verbatim** to an archive beside it, under the same headings or section numbers, with
-  the date they moved. Section numbers never change, so citations in commit messages and other
-  documents keep resolving.
-- A to-do list holds only open items; done ones move to its archive with the note they had.
+- A plan or a to-do list holds only what is open; the rest moves verbatim to its archive, as
+  python-style's "Plans" says.
 - Numbers that decay — counts, free space, versions, "as of" snapshots — are re-measured and
   dated, or replaced by how to measure them.
 - A design document states decisions, never a pending state (see python-style, "Design
@@ -128,10 +125,9 @@ glossary's? After a large change, run a cold read: an agent started with no memo
 reads the opening for five minutes and lists what it could not answer, and each answer goes into
 the document.
 
-**Safe to publish.** Tracked files, commit messages and commit authors are public. Look for
-network addresses, hostnames, share names, tokens, personal email addresses, and people's and
-pets' names; anything private moves to a gitignored file. If it has already been pushed, report
-it; rewriting pushed history is the owner's decision.
+**Safe to publish.** Look for everything python-traps' "A public repository" keeps out of tracked
+files and commits; anything private moves to a gitignored file. If it has already been pushed,
+report it; rewriting pushed history is the owner's decision.
 
 Every public project carries the check that enforces this, `scripts/check_private.sh`, copied
 unchanged from `check_private.sh` in this skill's directory and run first by the project's gate
@@ -148,12 +144,20 @@ Without either, as on CI or in a fresh clone, the check passes and says nothing 
 If the project's copy has drifted from the template, bring it back and move the difference into
 `private_terms.sh`. A project with no copy gets one as part of the audit.
 
+Every project with a gate script, public or private, also carries `scripts/check_secrets.sh`,
+copied unchanged from `check_secrets.sh` in this skill's directory and run by the gate after the
+privacy check where there is one. It scans the same files and the unpushed commits with the
+scanner pinned in the script, by version and hash, which the first run downloads (offline, that
+first run fails). A project with no copy gets one as part of the audit, and a drifted copy is
+brought back. A finding is a secret until the owner says otherwise: an entry in the ignore file
+the script's header names is the owner's decision, so a proposed one goes under "Needs the
+owner", never into the file to make the gate pass.
+
 **General.** A stranger with different hardware and different settings should be able to follow
 every tracked document. Look for:
 
-- Rules that hold only because of one person's configuration (their git identity, shell, editor,
-  paths, sudo rights). Replace them with a check the repository runs or a requirement stated
-  for every user.
+- Rules that hold only because of one person's settings, and examples with real names
+  (python-traps, "Nothing tracked may depend on one person's settings").
 - Installation-specific values written as if universal (a device model, a count, a network
   service, a screen size). Make them configuration with a documented default, or state the
   requirement every installation must meet, and say which choices would change how well the
@@ -164,7 +168,6 @@ every tracked document. Look for:
   dated measurement may stay where it justifies a default, without saying whose setup it came
   from; the rest goes in a gitignored local note. Each installation works out its own details,
   and another one's are noise, more so with more than one contributor.
-- Examples that use real names. Use made-up ones.
 - Evidence cut down in the name of generality. A measurement or an incident that justifies a
   decision keeps its numbers and its date (python-style, "Written for a person"); generality
   removes whose setup it was, not how big it was.
