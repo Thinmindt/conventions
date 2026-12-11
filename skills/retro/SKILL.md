@@ -31,11 +31,11 @@ commit, a finding, a message. No instance, no lesson.
 Run in a fresh session, as after a restart, there is no conversation to read. The session under
 review is a transcript under `${CLAUDE_CONFIG_DIR:-~/.claude}/projects/`, in the folder that holds
 the running session's `$CLAUDE_CODE_SESSION_ID.jsonl`: the most recently modified other `.jsonl`
-there. The owner's messages and the agent's reports in it are the record. A tool's result is
-stored as a user entry too; it is evidence of what happened, never the owner's correction or a
-rule.
-If that session already drew lessons, list which were applied and where, and propose only what
-is still open.
+there. Name it to the owner, by its start time and the owner's first message, and let them correct
+it before gathering anything: a session still running beside this one may be newer. The owner's
+messages and the agent's reports in it are the record. A tool's result is stored as a user entry
+too; it is evidence of what happened, never the owner's correction or a rule. If that session
+already drew lessons, list which were applied and where, and propose only what is still open.
 
 After a build-item build, start from its report's Retrospective field; a lesson about builds goes
 to the Project Manager as a proposed `review-lessons.md` row (build-item, "Retrospective"), not to
