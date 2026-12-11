@@ -24,6 +24,18 @@ class WhatIsProse(unittest.TestCase):
         text = header + "\nTwo words.\n"
         self.assertEqual(measure(text).words, 2)
 
+    def test_a_yaml_header_keeps_the_line_numbers(self) -> None:
+        header = "---\nname: a-skill\ndescription: words.\n---\n"
+        text = header + "\n" + words(PARAGRAPH_BUDGET + 1) + "\n"
+        self.assertEqual([line for line, _ in measure(text).over], [6])
+
+    def test_an_opening_rule_with_no_close_is_not_a_header(self) -> None:
+        self.assertEqual(measure("---\n\nThree words here.\n").sentences, [3])
+
+    def test_a_rule_in_the_middle_is_not_a_header(self) -> None:
+        text = "Three words above.\n\n---\n\nThree words below.\n"
+        self.assertEqual(measure(text).sentences, [3, 3])
+
     def test_a_table_is_not_prose(self) -> None:
         table = "| setting | default |\n|---|---|\n| `A_NAME` | a cell of words |\n"
         self.assertEqual(measure(table).words, 0)

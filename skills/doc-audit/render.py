@@ -5,7 +5,8 @@ Usage: python3 render.py FILE.md [OUT_DIR]
 Writes NAME.html, NAME-first.png (the first screen) and NAME-whole.png (the whole page)
 to OUT_DIR, the current directory by default, and says how many Mermaid diagrams
 rendered. Needs chromium and the network: marked, mermaid and GitHub's stylesheet load
-from jsDelivr at pinned versions. Exits 1 if a diagram fails or the page never renders.
+from jsDelivr at pinned versions. Exits 1 if a diagram fails, the page never renders, or
+the browser fails or gives no answer within TIMEOUT_SECONDS.
 """
 
 import json
@@ -22,6 +23,7 @@ STYLESHEET = f"{CDN}/github-markdown-css@5.9.0/github-markdown-light.css"
 WIDTH = 1012
 FIRST_SCREEN = 900
 WAIT_MILLISECONDS = 20000
+TIMEOUT_SECONDS = 120
 BROWSERS = ("chromium", "chromium-browser", "google-chrome")
 TITLE = re.compile(r"<title>([^<]*)</title>")
 
@@ -59,7 +61,7 @@ mermaid.run({{ querySelector: ".mermaid" }})
 
 
 def page(markdown: Path) -> str:
-    source = json.dumps(markdown.read_text()).replace("</", "<\\/")
+    source = json.dumps(markdown.read_text(encoding="utf-8")).replace("</", "<\\/")
     return PAGE.format(
         base=markdown.resolve().parent.as_uri() + "/",
         stylesheet=STYLESHEET,
@@ -82,11 +84,11 @@ def chromium(*args: str) -> str:
         "--headless=new",
         "--disable-gpu",
         "--hide-scrollbars",
-        "--allow-file-access-from-files",
         f"--virtual-time-budget={WAIT_MILLISECONDS}",
         *args,
     ]
-    return subprocess.run(command, capture_output=True, text=True, check=True).stdout
+    run = subprocess.run(command, capture_output=True, text=True, check=True, timeout=TIMEOUT_SECONDS)
+    return run.stdout
 
 
 def main(args: list[str]) -> int:
@@ -99,16 +101,22 @@ def main(args: list[str]) -> int:
     html = out / f"{markdown.stem}.html"
     html.write_text(page(markdown))
     url = html.resolve().as_uri()
-    title = TITLE.search(chromium("--dump-dom", url))
-    state = title.group(1) if title else "LOADING"
-    if not state.startswith("RENDERED"):
-        print(f"{markdown}: did not render: {state}", file=sys.stderr)
-        return 1
-    _, diagrams, height = state.split()
     first = out / f"{markdown.stem}-first.png"
     whole = out / f"{markdown.stem}-whole.png"
-    chromium(f"--window-size={WIDTH},{FIRST_SCREEN}", f"--screenshot={first}", url)
-    chromium(f"--window-size={WIDTH},{int(height) + 40}", f"--screenshot={whole}", url)
+    try:
+        state = TITLE.search(chromium("--dump-dom", url)).group(1)
+        if not state.startswith("RENDERED"):
+            print(f"{markdown}: did not render: {state}", file=sys.stderr)
+            return 1
+        _, diagrams, height = state.split()
+        chromium(f"--window-size={WIDTH},{FIRST_SCREEN}", f"--screenshot={first}", url)
+        chromium(f"--window-size={WIDTH},{int(height) + 40}", f"--screenshot={whole}", url)
+    except subprocess.TimeoutExpired:
+        print(f"{markdown}: the browser gave no answer in {TIMEOUT_SECONDS} s", file=sys.stderr)
+        return 1
+    except subprocess.CalledProcessError as error:
+        print(f"{markdown}: the browser failed: {error.stderr.strip()}", file=sys.stderr)
+        return 1
     plural = "" if diagrams == "1" else "s"
     print(f"{markdown}: {diagrams} diagram{plural} rendered; {first}, {whole}")
     return 0

@@ -1,0 +1,95 @@
+"""render.py's own decisions, with the browser stubbed: no chromium and no network needed."""
+
+import contextlib
+import io
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "doc-audit"))
+
+import render  # noqa: E402
+
+
+def run_main(browser_run, args=None, which="chromium"):
+    """Run main() on a one-line page with subprocess.run replaced; return (code, stderr, commands)."""
+    commands = []
+
+    def fake_run(command, **kwargs):
+        commands.append(command)
+        return browser_run(command, **kwargs)
+
+    with tempfile.TemporaryDirectory() as folder:
+        page = Path(folder) / "page.md"
+        page.write_text("One line.\n", encoding="utf-8")
+        errors = io.StringIO()
+        with mock.patch.object(render.shutil, "which", return_value=which):
+            with mock.patch.object(render.subprocess, "run", fake_run):
+                with contextlib.redirect_stderr(errors), contextlib.redirect_stdout(io.StringIO()):
+                    code = render.main([str(page), folder] if args is None else args)
+    return code, errors.getvalue(), commands
+
+
+def answers(title):
+    def browser_run(command, **kwargs):
+        stdout = f"<html><head><title>{title}</title></head></html>" if "--dump-dom" in command else ""
+        return subprocess.CompletedProcess(command, 0, stdout=stdout, stderr="")
+
+    return browser_run
+
+
+class Main(unittest.TestCase):
+    def test_wrong_arguments_print_the_usage(self) -> None:
+        code, errors, _ = run_main(answers("RENDERED 0 100"), args=[])
+        self.assertEqual((code, errors.startswith("Usage:")), (2, True))
+
+    def test_no_browser_is_named_as_such(self) -> None:
+        with self.assertRaisesRegex(SystemExit, "no browser found"):
+            run_main(answers("RENDERED 0 100"), which=None)
+
+    def test_a_page_that_does_not_render_exits_1(self) -> None:
+        code, errors, _ = run_main(answers("ERROR Parse error on line 2"))
+        self.assertEqual(code, 1)
+        self.assertIn("did not render: ERROR Parse error on line 2", errors)
+
+    def test_a_rendered_page_is_screenshot_twice(self) -> None:
+        code, _, commands = run_main(answers("RENDERED 1 500"))
+        self.assertEqual(code, 0)
+        self.assertEqual(sum(any(a.startswith("--screenshot=") for a in c) for c in commands), 2)
+
+    def test_the_page_cannot_read_local_files(self) -> None:
+        _, _, commands = run_main(answers("RENDERED 0 100"))
+        self.assertNotIn("--allow-file-access-from-files", [a for c in commands for a in c])
+
+    def test_a_browser_that_fails_says_why(self) -> None:
+        def browser_run(command, **kwargs):
+            raise subprocess.CalledProcessError(1, command, output="", stderr="sandbox refused")
+
+        code, errors, _ = run_main(browser_run)
+        self.assertEqual(code, 1)
+        self.assertIn("sandbox refused", errors)
+
+    def test_a_browser_that_never_answers_is_stopped(self) -> None:
+        def browser_run(command, **kwargs):
+            if kwargs.get("timeout") is None:
+                raise AssertionError("no timeout: this call would wait forever")
+            raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+
+        code, errors, _ = run_main(browser_run)
+        self.assertEqual(code, 1)
+        self.assertIn("page.md", errors)
+
+
+class Page(unittest.TestCase):
+    def test_a_utf8_document_is_read_as_utf8_on_every_machine(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            markdown = Path(folder) / "dash.md"
+            markdown.write_bytes("A dash — and ā.\n".encode("utf-8"))
+            self.assertIn("\\u2014 and \\u0101", render.page(markdown))
+
+
+if __name__ == "__main__":
+    unittest.main()
