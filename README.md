@@ -63,7 +63,7 @@ which parses every `python` example in the skills and runs ruff over them with t
 itself states, and `scripts/test_scripts.sh`, which exercises the scripts, `build-item.sh`
 included, in throwaway directories. `scripts/test_readability.py` pins what `readability.py`
 counts as prose, and `scripts/test_render.py` what `render.py` does with the browser stubbed;
-one of its tests loads a planted page in a real browser, where one is on PATH.
+two of its tests load planted pages in a real browser, where one is on PATH.
 The gate needs `uv`; the tools run through `uvx` at pinned versions, and the secret scanner comes
 from the scan's own download.
 

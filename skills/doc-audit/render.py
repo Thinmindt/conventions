@@ -29,16 +29,19 @@ TIMEOUT_SECONDS = 120
 BROWSERS = ("chromium", "chromium-browser", "google-chrome")
 TITLE = re.compile(r"<title>([^<]*)</title>")
 
-# The document's raw HTML goes into the page. The policy lets only the pinned libraries and SCRIPT
-# run, so a handler planted in the document cannot open a local file; local images still show.
+# The document's raw HTML goes into the page, less its meta elements: a refresh would load another
+# page. The policy lets only the pinned libraries and SCRIPT run, so a handler planted in the
+# document cannot open a local file either. Local images still show.
 SCRIPT = """
 const text = JSON.parse(document.getElementById("source").textContent);
 const renderer = new marked.Renderer();
 const code = renderer.code.bind(renderer);
 renderer.code = (block) => block.lang === "mermaid"
   ? `<pre class="mermaid">${block.text.replace(/</g, "&lt;")}</pre>` : code(block);
-const article = document.querySelector("article");
-article.innerHTML = marked.parse(text, { renderer, gfm: true });
+const holder = document.createElement("template");
+holder.innerHTML = marked.parse(text, { renderer, gfm: true });
+holder.content.querySelectorAll("meta").forEach((meta) => meta.remove());
+document.querySelector("article").replaceChildren(holder.content);
 const diagrams = document.querySelectorAll("pre.mermaid").length;
 mermaid.initialize({ startOnLoad: false, theme: "default" });
 mermaid.run({ querySelector: ".mermaid" })

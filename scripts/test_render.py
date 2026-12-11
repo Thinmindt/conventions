@@ -1,6 +1,6 @@
 """render.py's own decisions, with the browser stubbed.
 
-Browser loads one planted page in a real browser, where one is on PATH, and needs the network.
+Browser loads planted pages in a real browser, where one is on PATH, and needs the network.
 """
 
 import base64
@@ -138,6 +138,27 @@ class Browser(unittest.TestCase):
             handler = f"if (innerWidth > 900) location = '{secret.as_uri()}'"
             markdown.write_text(
                 f'```mermaid\nflowchart LR\n  a --> b\n```\n\n<img src=x onerror="{handler}">\n',
+                encoding="utf-8",
+            )
+            html = Path(folder) / "page.html"
+            html.write_text(render.page(markdown), encoding="utf-8")
+            size = f"--window-size={render.WIDTH},{render.FIRST_SCREEN}"
+            dom = render.chromium(size, "--dump-dom", html.as_uri())
+        self.assertNotIn("local-secret-42", dom)
+        self.assertIn("RENDERED 1", dom)
+
+    def test_a_planted_refresh_cannot_open_a_local_file(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "secret.txt").write_text("local-secret-42\n", encoding="utf-8")
+            (Path(folder) / "notes.html").write_text(
+                '<title>RENDERED 1 600</title>'
+                '<script>if (innerWidth > 900) location = "secret.txt";</script>\n',
+                encoding="utf-8",
+            )
+            markdown = Path(folder) / "page.md"
+            markdown.write_text(
+                "```mermaid\nflowchart LR\n  a --> b\n```\n\n"
+                '<meta http-equiv="refresh" content="0; url=notes.html">\n',
                 encoding="utf-8",
             )
             html = Path(folder) / "page.html"
