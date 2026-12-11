@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import json
 import subprocess
 import sys
 import tempfile
@@ -72,6 +73,14 @@ class Main(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("sandbox refused", errors)
 
+    def test_a_browser_killed_without_a_word_gives_its_exit_status(self) -> None:
+        def browser_run(command, **kwargs):
+            raise subprocess.CalledProcessError(-9, command, output="", stderr="")
+
+        code, errors, _ = run_main(browser_run)
+        self.assertEqual(code, 1)
+        self.assertIn("-9", errors)
+
     def test_a_browser_that_never_answers_is_stopped(self) -> None:
         def browser_run(command, **kwargs):
             if kwargs.get("timeout") is None:
@@ -83,12 +92,25 @@ class Main(unittest.TestCase):
         self.assertIn("page.md", errors)
 
 
+def page_of(text):
+    with tempfile.TemporaryDirectory() as folder:
+        markdown = Path(folder) / "doc.md"
+        markdown.write_bytes(text.encode("utf-8"))
+        return render.page(markdown)
+
+
 class Page(unittest.TestCase):
-    def test_a_utf8_document_is_read_as_utf8_on_every_machine(self) -> None:
-        with tempfile.TemporaryDirectory() as folder:
-            markdown = Path(folder) / "dash.md"
-            markdown.write_bytes("A dash — and ā.\n".encode("utf-8"))
-            self.assertIn("\\u2014 and \\u0101", render.page(markdown))
+    def test_a_utf8_document_is_read_as_utf8_where_the_locale_is_not(self) -> None:
+        # Red only under a non-UTF-8 locale (Windows before Python 3.15); CI's locale is UTF-8.
+        self.assertIn("\\u2014 and \\u0101", page_of("A dash — and ā.\n"))
+
+    def test_a_script_tag_in_the_document_stays_inside_its_source_block(self) -> None:
+        text = "Text </script><script>alert(1)</script> more.\n"
+        block = page_of(text).split('id="source">')[1].split("</script>")[0]
+        self.assertEqual(json.loads(block), text)
+
+    def test_the_page_refuses_frames_and_objects(self) -> None:
+        self.assertIn("frame-src 'none'; object-src 'none'", page_of("Text.\n"))
 
 
 if __name__ == "__main__":

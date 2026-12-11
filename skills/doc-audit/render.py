@@ -28,7 +28,9 @@ BROWSERS = ("chromium", "chromium-browser", "google-chrome")
 TITLE = re.compile(r"<title>([^<]*)</title>")
 
 PAGE = """<!doctype html>
-<html><head><meta charset="utf-8"><title>LOADING</title>
+<html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="frame-src 'none'; object-src 'none'">
+<title>LOADING</title>
 <base href="{base}">
 <link rel="stylesheet" href="{stylesheet}">
 <style>
@@ -115,7 +117,8 @@ def main(args: list[str]) -> int:
         print(f"{markdown}: the browser gave no answer in {TIMEOUT_SECONDS} s", file=sys.stderr)
         return 1
     except subprocess.CalledProcessError as error:
-        print(f"{markdown}: the browser failed: {error.stderr.strip()}", file=sys.stderr)
+        reason = error.stderr.strip()
+        print(f"{markdown}: the browser failed (exit {error.returncode}): {reason}", file=sys.stderr)
         return 1
     plural = "" if diagrams == "1" else "s"
     print(f"{markdown}: {diagrams} diagram{plural} rendered; {first}, {whole}")

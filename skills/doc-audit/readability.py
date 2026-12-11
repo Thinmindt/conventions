@@ -66,9 +66,7 @@ class Prose:
             self.start = number
         if TASK_ITEM.match(line):
             self.tasks.add(number)
-        if LIST_ITEM.match(line):
-            stripped = MARKER.sub("", stripped)
-        self.current.append(stripped.lstrip("> "))
+        self.current.append(MARKER.sub("", stripped).lstrip("> "))
 
     def close(self) -> None:
         if self.current:
