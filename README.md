@@ -89,13 +89,13 @@ has reviewed goes in the ignore file the script's header names.
 ## Developing
 
 A machine that develops the plugin may add the marketplace from its own checkout
-(`claude plugin marketplace add ~/sw/conventions`). Then what installs is whatever that folder
-has checked out. Keep it on `main`, and work on each branch in a worktree of its own. Claude
+(`claude plugin marketplace add <checkout>`). Then what installs is whatever that folder has
+checked out. Keep it on `main`, and work on each branch in a worktree of its own. Claude
 Code loads a plugin from any folder for one session, which is how a branch is tried:
 
 ```
-git -C ~/sw/conventions worktree add -b feature/<topic> ~/sw/conventions-<topic> main
-claude --plugin-dir ~/sw/conventions-<topic>
+git -C <checkout> worktree add -b feature/<topic> <checkout>-<topic> main
+claude --plugin-dir <checkout>-<topic>
 ```
 
 A branch leaves `version` alone. Claude Code keeps each installed version under its number.
@@ -118,5 +118,5 @@ A skill's `description` is the only thing Claude reads before deciding whether t
 is written for that decision and nothing else. First what the skill covers, in the words a task
 would use: the things being written, the libraries, the file types. Then `Use when`, naming the
 situations. Then, where a near miss is likely, what it does not cover. It does not summarize the
-body, and it stays under 1024 characters, the limit Claude Code enforces. The three skills here
-are the pattern; a description that reads well but names no situation will not load.
+body, and it stays under 1024 characters, the limit Claude Code enforces. The skills here are
+the pattern; a description that reads well but names no situation will not load.
