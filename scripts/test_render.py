@@ -1,8 +1,15 @@
-"""render.py's own decisions, with the browser stubbed: no chromium and no network needed."""
+"""render.py's own decisions, with the browser stubbed.
 
+Browser loads one planted page in a real browser, where one is on PATH, and needs the network.
+"""
+
+import base64
 import contextlib
+import hashlib
 import io
 import json
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -109,8 +116,36 @@ class Page(unittest.TestCase):
         block = page_of(text).split('id="source">')[1].split("</script>")[0]
         self.assertEqual(json.loads(block), text)
 
-    def test_the_page_refuses_frames_and_objects(self) -> None:
-        self.assertIn("frame-src 'none'; object-src 'none'", page_of("Text.\n"))
+    def test_the_page_runs_only_its_own_scripts_and_no_frames(self) -> None:
+        html = page_of("Text.\n")
+        inline = html.split("<script>")[1].split("</script>")[0]
+        digest = base64.b64encode(hashlib.sha256(inline.encode("utf-8")).digest()).decode()
+        policy = re.search(r'Content-Security-Policy" content="([^"]*)"', html).group(1)
+        expected = f"script-src {render.MARKED} {render.MERMAID} 'sha256-{digest}'"
+        self.assertEqual(policy, f"{expected}; frame-src 'none'; object-src 'none'")
+
+
+BROWSER = next((name for name in render.BROWSERS if shutil.which(name)), None)
+
+
+@unittest.skipUnless(BROWSER, "no browser on PATH")
+class Browser(unittest.TestCase):
+    def test_a_planted_handler_cannot_open_a_local_file(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            secret = Path(folder) / "secret.txt"
+            secret.write_text("local-secret-42\n", encoding="utf-8")
+            markdown = Path(folder) / "page.md"
+            handler = f"if (innerWidth > 900) location = '{secret.as_uri()}'"
+            markdown.write_text(
+                f'```mermaid\nflowchart LR\n  a --> b\n```\n\n<img src=x onerror="{handler}">\n',
+                encoding="utf-8",
+            )
+            html = Path(folder) / "page.html"
+            html.write_text(render.page(markdown), encoding="utf-8")
+            size = f"--window-size={render.WIDTH},{render.FIRST_SCREEN}"
+            dom = render.chromium(size, "--dump-dom", html.as_uri())
+        self.assertNotIn("local-secret-42", dom)
+        self.assertIn("RENDERED 1", dom)
 
 
 if __name__ == "__main__":

@@ -9,6 +9,8 @@ from jsDelivr at pinned versions. Exits 1 if a diagram fails, the page never ren
 the browser fails or gives no answer within TIMEOUT_SECONDS.
 """
 
+import base64
+import hashlib
 import json
 import re
 import shutil
@@ -27,9 +29,33 @@ TIMEOUT_SECONDS = 120
 BROWSERS = ("chromium", "chromium-browser", "google-chrome")
 TITLE = re.compile(r"<title>([^<]*)</title>")
 
+# The document's raw HTML goes into the page. The policy lets only the pinned libraries and SCRIPT
+# run, so a handler planted in the document cannot open a local file; local images still show.
+SCRIPT = """
+const text = JSON.parse(document.getElementById("source").textContent);
+const renderer = new marked.Renderer();
+const code = renderer.code.bind(renderer);
+renderer.code = (block) => block.lang === "mermaid"
+  ? `<pre class="mermaid">${block.text.replace(/</g, "&lt;")}</pre>` : code(block);
+const article = document.querySelector("article");
+article.innerHTML = marked.parse(text, { renderer, gfm: true });
+const diagrams = document.querySelectorAll("pre.mermaid").length;
+mermaid.initialize({ startOnLoad: false, theme: "default" });
+mermaid.run({ querySelector: ".mermaid" })
+  .then(() => {
+    document.title = `RENDERED ${diagrams} ${document.body.scrollHeight}`;
+  })
+  .catch((error) => { document.title = `ERROR ${error.message}`; });
+"""
+SCRIPT_HASH = base64.b64encode(hashlib.sha256(SCRIPT.encode("utf-8")).digest()).decode()
+POLICY = (
+    f"script-src {MARKED} {MERMAID} 'sha256-{SCRIPT_HASH}'; "
+    "frame-src 'none'; object-src 'none'"
+)
+
 PAGE = """<!doctype html>
 <html><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="frame-src 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="{policy}">
 <title>LOADING</title>
 <base href="{base}">
 <link rel="stylesheet" href="{stylesheet}">
@@ -43,33 +69,20 @@ body {{ margin: 0; background: #fff; }}
 <script type="application/json" id="source">{source}</script>
 <script src="{marked}"></script>
 <script src="{mermaid}"></script>
-<script>
-const text = JSON.parse(document.getElementById("source").textContent);
-const renderer = new marked.Renderer();
-const code = renderer.code.bind(renderer);
-renderer.code = (block) => block.lang === "mermaid"
-  ? `<pre class="mermaid">${{block.text.replace(/</g, "&lt;")}}</pre>` : code(block);
-const article = document.querySelector("article");
-article.innerHTML = marked.parse(text, {{ renderer, gfm: true }});
-const diagrams = document.querySelectorAll("pre.mermaid").length;
-mermaid.initialize({{ startOnLoad: false, theme: "default" }});
-mermaid.run({{ querySelector: ".mermaid" }})
-  .then(() => {{
-    document.title = `RENDERED ${{diagrams}} ${{document.body.scrollHeight}}`;
-  }})
-  .catch((error) => {{ document.title = `ERROR ${{error.message}}`; }});
-</script></body></html>
+<script>{script}</script></body></html>
 """
 
 
 def page(markdown: Path) -> str:
     source = json.dumps(markdown.read_text(encoding="utf-8")).replace("</", "<\\/")
     return PAGE.format(
+        policy=POLICY,
         base=markdown.resolve().parent.as_uri() + "/",
         stylesheet=STYLESHEET,
         source=source,
         marked=MARKED,
         mermaid=MERMAID,
+        script=SCRIPT,
     )
 
 
