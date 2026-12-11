@@ -35,6 +35,10 @@ the running session's own. The owner's messages and the agent's reports in it ar
 If that session already drew lessons, list which were applied and where, and propose only what
 is still open.
 
+After a build-item build, start from its report's Retrospective field; a lesson about builds goes
+to the Project Manager as a proposed `review-lessons.md` row (build-item, "Retrospective"), not to
+the places below.
+
 ## Find why it got through
 
 For each shortfall, ask what should have stopped it:
