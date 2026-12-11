@@ -62,8 +62,9 @@ that their copies still match the templates), the JSON files parse, shellcheck, 
 which parses every `python` example in the skills and runs ruff over them with the rules the guide
 itself states, and `scripts/test_scripts.sh`, which exercises the scripts, `build-item.sh`
 included, in throwaway directories. `scripts/test_readability.py` pins what `readability.py`
-counts as prose. It needs `uv`; the tools run through `uvx` at pinned versions, and the secret
-scanner comes from the scan's own download.
+counts as prose, and `scripts/test_render.py` what `render.py` does with the browser stubbed.
+The gate needs `uv`; the tools run through `uvx` at pinned versions, and the secret scanner comes
+from the scan's own download.
 
 ## Installing
 
@@ -111,6 +112,9 @@ After a merge to `main`, on each machine:
 claude plugin marketplace update conventions
 claude plugin update conventions@conventions
 ```
+
+Where the marketplace is a checkout (Developing, above), run `git -C <checkout> pull` on `main`
+first; otherwise the update reads the checkout's old `main`.
 
 ## Writing a skill
 
