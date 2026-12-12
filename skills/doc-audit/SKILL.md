@@ -1,6 +1,6 @@
 ---
 name: doc-audit
-description: A hard look at every document in a project — tracked docs, local notes, to-do lists, agent memory and the install instructions of companion repos — so that each is true to the code and the machine, current (plans are the plan as it stands, history archived), stated once in the place it is most useful, shaped so a stranger could draw the system from it, readable by a person in a hurry, safe to publish, and free of one installation's or one person's settings. Use when the session-start reminder says an audit is due, or when asked. During other work, when you notice a document that contradicts the code or the machine, a plan that is no longer the plan, a fact stated in two places, a design document whose entries read in the order they were written, or a private or installation-specific detail in a tracked file, say so and offer this audit; do not start it unasked.
+description: A hard look at every document in a project — tracked docs, local notes, to-do lists, agent memory and the install instructions of companion repos — so that each is true to the code and the machine, current (plans are the plan as it stands, history archived), stated once in the place it is most useful, shaped so a stranger could draw the system from it, readable by a person in a hurry, safe to publish, and free of one installation's or one person's settings. Use when the session-start reminder says an audit is due, when asked, or, scoped to the documents it touches, before a branch that changes documents goes to the owner. During other work, when you notice a document that contradicts the code or the machine, a plan that is no longer the plan, a fact stated in two places, a design document whose entries read in the order they were written, or a private or installation-specific detail in a tracked file, say so and offer this audit; do not start it unasked.
 allowed-tools: Bash(bash ${CLAUDE_SKILL_DIR}/doc-audit.sh *), Bash(python3 ${CLAUDE_SKILL_DIR}/readability.py *)
 ---
 
@@ -91,6 +91,17 @@ that is a third of the document and a grab-bag, a mechanism with a flow and no p
 picture is a set of claims: each box and arrow is checked against the code like a sentence, and
 the picture is rendered and looked at, as a page change is.
 
+`render.py`, beside this skill, renders a Markdown file as GitHub shows it, diagrams included,
+and screenshots its first screen and the whole page. Read the images, not just its report that
+every diagram rendered:
+
+```
+python3 ${CLAUDE_SKILL_DIR}/render.py docs/DESIGN.md ~/rendered
+```
+
+It needs chromium and the network, and takes a minute or two a page. The output goes under the
+home folder because a snap-packaged chromium cannot see the host's `/tmp`.
+
 **Readable.** Measure every tracked document with the script beside this skill, the summary
 tiers first and the evidence after `--detail`:
 
@@ -102,12 +113,16 @@ It reports the average sentence, the long ones and every paragraph over budget, 
 budgets are python-style's ("Written for a person") and bind the summary tiers: there a number
 over budget is a finding, and the fix is a shorter sentence, a list, a paragraph split where its
 argument turns, or detail moved down a tier, never the evidence cut. Evidence after `--detail` is
-measured for information; long sentences belong there, not above it. Then read each document's
-opening as a stranger would: does it say which question it answers, does it show the whole shape
-before the parts, is there an example of each artifact it describes, and are its words the
-glossary's? After a large change, run a cold read: an agent started with no memory of the project
-reads the opening for five minutes and lists what it could not answer, and each answer goes into
-the document.
+measured for information; long sentences belong there, not above it.
+
+Beside the numbers, read the top tier's prose for its register: a sentence out of the register
+python-style's "The register follows the tier" sets is a finding there.
+
+Then read each document's opening as a stranger would, rendered (above): does it say which
+question it answers, does it show the whole shape before the parts, is there an example of each
+artifact it describes, and are its words the glossary's? After a large change, run a cold read:
+an agent started with no memory of the project reads the opening for five minutes and lists what
+it could not answer, and each answer goes into the document.
 
 **Safe to publish.** Look for everything python-traps' "A public repository" keeps out of tracked
 files and commits; anything private moves to a gitignored file. If it has already been pushed,
@@ -143,9 +158,13 @@ every tracked document. Look for:
 - Rules that hold only because of one person's settings, and examples with real names
   (python-traps, "Nothing tracked may depend on one person's settings").
 - Installation-specific values written as if universal (a device model, a count, a network
-  service, a screen size). Make them configuration with a documented default, or state them as
-  "this installation uses X; Y also works because…", and say which choices would change how
-  well the project works.
+  service, a screen size). Make them configuration with a documented default, or state the
+  requirement every installation must meet, and say which choices would change how well the
+  project works.
+- One installation's own record: its counts, progress, free space, incidents, hardware and
+  services, and phrasing such as "this installation's" or "the owner's". It goes in a gitignored
+  local note (python-traps, "Tracked files are written for a stranger"); err on the side of
+  sharing less.
 - Evidence cut down in the name of generality. A measurement or an incident that justifies a
   decision keeps its numbers and its date (python-style, "Written for a person"); generality
   removes whose setup it was, not how big it was.
@@ -190,6 +209,11 @@ bash ${CLAUDE_SKILL_DIR}/doc-audit.sh mark
 ```
 
 ## Between audits
+
+A branch that changes documents gets this audit's checks, scoped to the documents it touches,
+before it goes to the owner, the way a branch that changes code gets a code review. Outside
+build-item, whose review reads every diff it builds, a document change does not get a code
+review. A code change does not skip one because it also edits a document.
 
 The reminder at session start comes when the last recorded audit is more than 30 days old
 (`DOC_AUDIT_DAYS` changes that). Between audits, drift you notice while working is fixed if it is

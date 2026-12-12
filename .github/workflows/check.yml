@@ -15,4 +15,7 @@ jobs:
       - uses: actions/checkout@v4
       # shellcheck and codespell run through uvx at pinned versions.
       - uses: astral-sh/setup-uv@v6
+      # Ubuntu 24.04's AppArmor refuses chromium's sandbox the user namespaces it needs, and
+      # render.py's browser tests abort; lift that on this throwaway runner, sandbox kept.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: bash scripts/check.sh

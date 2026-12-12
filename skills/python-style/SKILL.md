@@ -177,6 +177,15 @@ hurry, and one they cannot follow is as good as missing.
   item, which carries a spec and its done-means, gets 250. The evidence below a summary may run
   as long as its topic needs, though a paragraph still splits where its argument turns. The
   doc-audit skill carries the script that measures them.
+- **The register follows the tier.** The top of a README speaks to the person with the problem,
+  in their words: "your cat", what the system does for them before how it does it, a principle
+  with one reason, and no figure in the prose, since a figure's home is a settings table or the
+  evidence, where a test pins it. An aside that matters is a sentence; one that does not is cut.
+  The vocabulary is the subject's own, used without apology: the reader is assumed capable. A
+  procedure below that, an install or a calibration, is one claim a sentence, with a reason only
+  where the sentence collapses without it. The evidence, and a guide for agents, are written to
+  be checked: every claim pinned, every edge case named. Who reads a paragraph sets its register,
+  not who wrote it.
 - **Read it cold.** A document nobody new has read is untested. After a large change, have
   someone without the context, a person or an agent started with no memory, read the opening for
   five minutes and write down what they could not answer; then answer it in the document.
@@ -242,6 +251,13 @@ extend-select = ["TID251"]
 "src/capture/picamera2_camera.py" = ["TID251"]
 ```
 
+**An outside service is optional and spoken to in a plain protocol.** A heartbeat monitor, an
+alerting service or a remote store is configured by a setting, usually a URL, and reached
+through the plainest protocol that does the job (an HTTP GET, SMTP), so any service that speaks
+it will do. With the setting empty the feature is off and the program runs as before. The docs
+say that the service is set up outside the project, and name one only as an example, never as a
+requirement.
+
 ## Errors and exceptions
 
 Catch what you can act on. A bare `except Exception` is defensible at a process boundary or in a
@@ -265,6 +281,12 @@ output, the state, or the side effect.
 
 **Mutation-check a regression test once.** Reintroduce the bug and confirm the test fails. A
 regression test that never failed has not been shown to work.
+
+**An invariant a document states gets a test.** "Never logged", "never on the capture thread",
+"refused at startup": a sentence in a README or a design document is a promise, and without a
+test that fails when it breaks, the code drifts from it unnoticed. Write the test when you write
+the sentence, and cover every case the sentence names, not only the one in front of you: a README
+that lists three URL formats has promised all three.
 
 **Fakes honor the real contract.** When production code starts calling a new method, the fake
 grows it too. A fake that has silently diverged tests a shape that does not exist — and the

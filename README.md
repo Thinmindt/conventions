@@ -1,7 +1,7 @@
 # conventions
 
 A Claude Code plugin carrying how code is written in every project, whatever machine it runs on.
-Three skills loaded when the work calls for them, and one the owner invokes:
+Four skills loaded when the work calls for them, and one the owner invokes:
 
 - **python-style** — the Python style guide: naming over narration, what a comment may say,
   docstrings, logging, interfaces versus internals (hardware behind a boundary), errors, tests,
@@ -18,7 +18,14 @@ Three skills loaded when the work calls for them, and one the owner invokes:
   nothing private, nothing tied to one installation or one person's settings. It carries
   `check_private.sh`, the privacy check every public project copies into `scripts/` unchanged (a
   project adds its own terms with `scripts/private_terms.sh`), and `check_secrets.sh`, the secret
-  scan every project with a gate copies the same way, public or private.
+  scan every project with a gate copies the same way, public or private. Beside them,
+  `readability.py` measures prose against the budgets, and `render.py` screenshots a Markdown file
+  as GitHub shows it, diagrams included.
+- **retro** — a retrospective when a session wraps up: what fell short and why it got through,
+  what worked, what cost time, turned into proposed changes, each put where it will be enforced
+  (a gate, a test, the agent guide, python-traps or python-style, or agent memory). Claude offers
+  it at the end of a session or after a review finds what the gates missed; the owner picks what
+  is applied.
 
 - **build-item** — `/build-item <item-id>`, or the owner asking Claude to build an item by its id
   (never on Claude's own initiative), the owner's side of the loop with their Project
@@ -54,8 +61,11 @@ of that date.
 that their copies still match the templates), the JSON files parse, shellcheck, codespell, `scripts/check_examples.sh`,
 which parses every `python` example in the skills and runs ruff over them with the rules the guide
 itself states, and `scripts/test_scripts.sh`, which exercises the scripts, `build-item.sh`
-included, in throwaway directories. It needs `uv`; the tools run through `uvx` at pinned versions,
-and the secret scanner comes from the scan's own download.
+included, in throwaway directories. `scripts/test_readability.py` pins what `readability.py`
+counts as prose, and `scripts/test_render.py` what `render.py` does with the browser stubbed;
+two of its tests load planted pages in a real browser, where one is on PATH.
+The gate needs `uv`; the tools run through `uvx` at pinned versions, and the secret scanner comes
+from the scan's own download.
 
 ## Installing
 
@@ -78,14 +88,34 @@ outside the copy. The secret scan runs the scanner pinned in the script, which t
 downloads into `~/.cache/conventions/`; offline, that first run fails. A false positive the owner
 has reviewed goes in the ignore file the script's header names.
 
+## Developing
+
+A machine that develops the plugin may add the marketplace from its own checkout
+(`claude plugin marketplace add <checkout>`). Then what installs is whatever that folder has
+checked out. Keep it on `main`, and work on each branch in a worktree of its own. Claude
+Code loads a plugin from any folder for one session, which is how a branch is tried:
+
+```
+git -C <checkout> worktree add -b feature/<topic> <checkout>-<topic> main
+claude --plugin-dir <checkout>-<topic>
+```
+
+A branch leaves `version` alone. Claude Code keeps each installed version under its number.
+When two unmerged branches both claimed 1.3.0 through 1.4.1, the cache held one branch's 1.4.1
+and the checkout the other's, and a session could not tell which skills it had. The version
+goes up once, in the last commit before a branch merges, from the number `main` has then.
+
 ## Updating
 
-After a change, bump `version` in `.claude-plugin/plugin.json` and push. Then on each machine:
+After a merge to `main`, on each machine:
 
 ```
 claude plugin marketplace update conventions
 claude plugin update conventions@conventions
 ```
+
+Where the marketplace is a checkout (Developing, above), run `git -C <checkout> pull` on `main`
+first; otherwise the update reads the checkout's old `main`.
 
 ## Writing a skill
 
@@ -93,5 +123,5 @@ A skill's `description` is the only thing Claude reads before deciding whether t
 is written for that decision and nothing else. First what the skill covers, in the words a task
 would use: the things being written, the libraries, the file types. Then `Use when`, naming the
 situations. Then, where a near miss is likely, what it does not cover. It does not summarize the
-body, and it stays under 1024 characters, the limit Claude Code enforces. The three skills here
-are the pattern; a description that reads well but names no situation will not load.
+body, and it stays under 1024 characters, the limit Claude Code enforces. The skills here are
+the pattern; a description that reads well but names no situation will not load.
