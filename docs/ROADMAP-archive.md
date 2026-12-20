@@ -36,13 +36,11 @@ done.
   the audit's report, so the findings travel with the state they describe (§16). Nothing is written
   outside the tree; the state directory goes, and `DOC_AUDIT_DAYS` with it.
 - [x] `doc-audit.sh check` finds the newest commit with that trailer and measures what has changed
-  since it: lines added and removed in tracked files (`git diff --numstat`), working tree
+  since it: lines added and removed in tracked files (`git diff --shortstat`), working tree
   included. It reminds when the total passes `DOC_AUDIT_CHANGED_LINES`, or when no audit commit
-  exists, and the message gives the audit's date, the lines changed and the threshold.
-- [x] The default threshold is a measurement, not a guess, and 500 is a guess. Take the lines a
-  few months of ordinary work changed in a real project (`git diff --shortstat` against the
-  commit of three months ago), set the default from it, and record the number and its date in
-  the archive.
+  exists, and the message gives the audit's date, the lines changed and the threshold. The default
+  threshold is a measurement, not a guess: take the lines a few months of ordinary work changed in
+  a real project, and record the number and its date in the archive.
 - [x] Code counts as well as documents, because documents rot most when the code moves and they
   stand still. Untracked documents (`CLAUDE.local.md`, notes) are outside git's view, so nothing
   triggers on them; the skill says they are checked whenever an audit runs for any other reason.
@@ -59,8 +57,12 @@ audit, churn past the threshold, and a shallow clone.
 The threshold was not measured. What matters is how much change may have put a document out of
 date, and that can be one line, so no measurement of past churn answers it. The default is 2000
 lines, the size of a large feature or a set of smaller ones, chosen by judgment on 2026-09-27
-and to be adjusted by how the audits feel. `--numstat` replaced `--shortstat` in the script
-because it sums cleanly.
+and to be adjusted by how the audits feel; it reminds at the threshold, not only past it.
+`--numstat` replaced `--shortstat` in the script because it sums cleanly. Only a trailer in the
+commit's trailer block counts, so a message that quotes the line records nothing, and the trailer
+goes on the audit's last commit. Beyond the shallow clone, `check` also says it cannot tell when
+git refuses the repository and in a partial clone, where counting would fetch from the remote. A
+project outside git gets no reminder, since it has nowhere to record an audit.
 
 ## 13. CI and release hygiene (moved 2026-12-20)
 
