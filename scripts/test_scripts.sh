@@ -76,6 +76,20 @@ git -C "$work/refused" config core.repositoryformatversion 1
 git -C "$work/refused" config extensions.unknownToGit true
 expect "doc-audit: git refuses the repository, cannot tell" yes \
     "$(CLAUDE_PROJECT_DIR=$work/refused reminder 'git cannot read')"
+git clone -q "$work/project" "$work/oldpartial"
+git -C "$work/oldpartial" config core.repositoryformatversion 1
+git -C "$work/oldpartial" config extensions.partialClone origin
+expect "doc-audit: partial clone as older git marks it, cannot tell" yes \
+    "$(CLAUDE_PROJECT_DIR=$work/oldpartial reminder 'partial clone')"
+git -C "$work/project" commit -q --allow-empty -m "Audit again" --trailer "$trailer"
+expect "doc-audit: a second audit, no reminder" "" "$(bash "$audit" check 2>&1)"
+# The history before the newest audit is not read: with a commit there missing, check still works.
+git -C "$work/project" commit -q --allow-empty -m "after the audit"
+git -C "$work/project" commit -q --allow-empty -m "and after that"
+git -C "$work/project" commit -q --allow-empty -m "Audit once more" --trailer "$trailer"
+unread=$(git -C "$work/project" rev-parse HEAD~2)
+rm -f "$work/project/.git/objects/${unread:0:2}/${unread:2}"
+expect "doc-audit: the history before the audit is not read" "" "$(bash "$audit" check 2>&1)"
 unset CLAUDE_PROJECT_DIR
 
 # check_manifests.sh: skipped with a message where there is no claude; where there is one, a

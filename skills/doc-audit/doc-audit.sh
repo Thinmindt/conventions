@@ -25,11 +25,18 @@ check)
     offer="Offer the owner the conventions doc-audit skill in one line early in the session;"
     offer="$offer do not start it unasked."
     # The newest commit that carries the trailer in its trailer block; the same line elsewhere in
-    # a message records nothing.
+    # a message records nothing. One match at a time, so the walk stops at the newest audit.
     found=''
     if "${git[@]}" rev-parse -q --verify HEAD >/dev/null; then
-        found=$("${git[@]}" log --grep='^Doc-Audit: ' \
-            --format='%H %(trailers:key=Doc-Audit,valueonly)' | awk 'NF > 1 { print $1, $2 }')
+        skip=0
+        while :; do
+            found=$("${git[@]}" log -1 --skip="$skip" --grep='^Doc-Audit: ' \
+                --format='%H %(trailers:key=Doc-Audit,valueonly)')
+            if [ -z "$found" ] || [ -n "${found#* }" ]; then
+                break
+            fi
+            skip=$((skip + 1))
+        done
     fi
     if [ -z "$found" ]; then
         if [ "$("${git[@]}" rev-parse --is-shallow-repository)" = true ]; then
