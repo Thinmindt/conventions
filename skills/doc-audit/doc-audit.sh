@@ -29,8 +29,7 @@ check)
     found=''
     if "${git[@]}" rev-parse -q --verify HEAD >/dev/null; then
         found=$("${git[@]}" log --grep='^Doc-Audit: ' \
-            --format='%H %(trailers:key=Doc-Audit,valueonly,separator=%x20)' |
-            awk 'NF > 1 && !seen { print $1, $2; seen = 1 }')
+            --format='%H %(trailers:key=Doc-Audit,valueonly)' | awk 'NF > 1 { print $1, $2 }')
     fi
     if [ -z "$found" ]; then
         if [ "$("${git[@]}" rev-parse --is-shallow-repository)" = true ]; then
@@ -42,7 +41,8 @@ check)
     fi
     # Counting the change would fetch the audit's files from the remote. Older git marks a partial
     # clone with extensions.partialClone, newer git with remote.<name>.promisor only.
-    if "${git[@]}" config --get-regexp '^(extensions\.partialclone|remote\..*\.promisor)$' >/dev/null; then
+    partial='^(extensions\.partialclone|remote\..*\.promisor)$'
+    if "${git[@]}" config --get-regexp "$partial" >/dev/null; then
         echo "This is a partial clone, $cannot_tell"
         exit 0
     fi
