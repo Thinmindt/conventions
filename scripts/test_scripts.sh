@@ -26,6 +26,7 @@ expect "doc-audit: no docs, no reminder" "" "$(CLAUDE_PROJECT_DIR=$work/nodocs b
 export CLAUDE_PROJECT_DIR=$work/project
 reminder() { bash "$audit" check | grep "$1" >/dev/null && echo yes; }
 expect "doc-audit: docs but no repository, reminder" yes "$(reminder 'No documentation audit')"
+expect "doc-audit: no repository, nothing on stderr" "" "$(bash "$audit" check 2>&1 >/dev/null)"
 git -C "$work/project" init -q -b main
 git -C "$work/project" config user.name Tester
 git -C "$work/project" config user.email tester@example.org

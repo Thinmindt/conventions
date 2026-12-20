@@ -27,9 +27,9 @@ check)
         fi
         exit 0
     fi
-    day=$("${git[@]}" log -1 --format='%(trailers:key=Doc-Audit,valueonly)' "$audit" | head -n 1)
+    day=$("${git[@]}" log -1 --format='%(trailers:key=Doc-Audit,valueonly)' "$audit")
     changed=$("${git[@]}" diff --numstat "$audit" |
-        awk '{ added += $1; removed += $2 } END { print added + removed + 0 }')
+        awk '{ added += $1; removed += $2 } END { print added + removed }')
     [ "$changed" -lt "$threshold" ] && exit 0
     echo "Since the documentation audit of $day, $changed lines of tracked files have changed" \
         "(threshold $threshold). $offer"
