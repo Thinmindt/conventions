@@ -201,17 +201,18 @@ Group the findings:
   rewrites.
 - **Questions** the audit could not answer from the code, the data or the machine.
 
-Give measurements with their date. Then record the audit in the commit that carries its fixes:
-the report is the commit's body, and its last line is the trailer `doc-audit.sh mark` prints,
-which is what the session-start reminder looks for:
+Give measurements with their date. Then record the audit on its last commit, the one after every
+fix and move: write the report to a file, print the trailer, and commit with the report as the
+body and the trailer as its last line, which is what the session-start reminder looks for:
 
 ```
-git commit --trailer "$(bash ${CLAUDE_SKILL_DIR}/doc-audit.sh mark)"
+bash ${CLAUDE_SKILL_DIR}/doc-audit.sh mark
+git commit -F <report file> --trailer "<the line mark printed>"
 ```
 
 An audit that found nothing to fix is still recorded, with `--allow-empty`. If the project
-squash-merges, the trailer has to survive into the squash commit's message, or main never sees
-the audit.
+squash-merges, the trailer has to end the squash commit's message, or main never sees the
+audit: the same line anywhere else in a message records nothing.
 
 ## Between audits
 
@@ -220,12 +221,14 @@ before it goes to the owner, the way a branch that changes code gets a code revi
 build-item, whose review reads every diff it builds, a document change does not get a code
 review. A code change does not skip one because it also edits a document.
 
-The reminder at session start comes when more than `DOC_AUDIT_CHANGED_LINES` lines (default
-2000) of tracked files have changed since the last audit commit, working tree included, or when
-no audit commit is reachable. Code counts as well as documents: documents rot most when the code
+The reminder at session start comes when `DOC_AUDIT_CHANGED_LINES` lines (default 2000) or more
+of tracked files have changed since the last audit commit, working tree included, or when no
+audit commit is reachable. Code counts as well as documents: documents rot most when the code
 moves and they stand still. Untracked documents are outside git's view, so nothing triggers on
-them; they are checked whenever an audit runs for any other reason. In a shallow clone the audit
-commit may lie beyond the cut, and the reminder says it cannot tell.
+them; they are checked whenever an audit runs for any other reason. A project outside git gets no
+reminder, since an audit there cannot be recorded. The reminder says it cannot tell when git
+refuses the repository, in a shallow clone whose cut hides the audit commit, and in a partial
+clone, where counting would fetch from the remote.
 
 The default is the size of a large feature or a few small ones, a judgment rather than a
 measurement, since one line can put a document out of date and no count says which. Set it per

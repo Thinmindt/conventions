@@ -17,41 +17,83 @@ expect() {
     fi
 }
 
-# doc-audit.sh: silent without docs; reminds when no audit commit is reachable, is quiet right
-# after one, reminds once enough has changed since it, and says so when a shallow clone hides it.
+# doc-audit.sh: silent without docs or outside git; reminds when no audit commit is reachable, is
+# quiet right after one, and reminds once the default 2000 lines have changed since it. A line
+# that is not a trailer is not an audit. Where git refuses the repository, or a shallow or partial
+# clone hides what is needed, it says it cannot tell.
 audit=$root/skills/doc-audit/doc-audit.sh
-expect "doc-audit: mark prints the trailer" "Doc-Audit: $(date +%F)" "$(bash "$audit" mark)"
+trailer=$(bash "$audit" mark)
+day=${trailer#Doc-Audit: }
+expect "doc-audit: mark prints the trailer" yes \
+    "$([[ $trailer =~ ^Doc-Audit:\ [0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && echo yes)"
 mkdir -p "$work/nodocs" "$work/project/docs"
 expect "doc-audit: no docs, no reminder" "" "$(CLAUDE_PROJECT_DIR=$work/nodocs bash "$audit" check)"
 export CLAUDE_PROJECT_DIR=$work/project
 reminder() { bash "$audit" check | grep "$1" >/dev/null && echo yes; }
-expect "doc-audit: docs but no repository, reminder" yes "$(reminder 'No documentation audit')"
-expect "doc-audit: no repository, nothing on stderr" "" "$(bash "$audit" check 2>&1 >/dev/null)"
+expect "doc-audit: docs but no repository, silent" "" "$(bash "$audit" check 2>&1)"
 git -C "$work/project" init -q -b main
 git -C "$work/project" config user.name Tester
 git -C "$work/project" config user.email tester@example.org
+expect "doc-audit: a repository with no commits, reminder and nothing else" \
+    "No documentation audit is recorded for this project." \
+    "$(bash "$audit" check 2>&1 | sed 's/\. Offer .*/./')"
 seq 20 >"$work/project/docs/notes.md"
 git -C "$work/project" add -A
 git -C "$work/project" commit -q -m "first"
 expect "doc-audit: no audit commit, reminder" yes "$(reminder 'No documentation audit')"
-git -C "$work/project" commit -q --allow-empty -m "Audit the documentation" \
-    --trailer "$(bash "$audit" mark)"
+git -C "$work/project" commit -q --allow-empty -m "Audit the documentation" --trailer "$trailer"
 expect "doc-audit: just audited, no reminder" "" "$(bash "$audit" check)"
 seq 21 32 >>"$work/project/docs/notes.md"
-expect "doc-audit: 12 lines changed, under the threshold" "" "$(bash "$audit" check)"
-expect "doc-audit: past the threshold, reminder with date and count" yes \
-    "$(DOC_AUDIT_CHANGED_LINES=10 reminder "audit of $(date +%F), 12 lines of tracked files")"
-git -C "$work/project" commit -q -am "more notes"
-git clone -q --depth 1 "file://$work/project" "$work/shallow"
-expect "doc-audit: shallow clone hides the audit, cannot tell" yes \
-    "$(CLAUDE_PROJECT_DIR=$work/shallow reminder 'shallow clone')"
+expect "doc-audit: a threshold passed, reminder with date and count" yes \
+    "$(DOC_AUDIT_CHANGED_LINES=10 reminder "audit of $day, 12 lines of tracked files")"
 # Regression, git-bash-mark-unseen-by-hook: an audit recorded from Git Bash went unseen by the
 # SessionStart hook, which Claude Code on Windows runs with a C:\X project path.
 if command -v cygpath >/dev/null; then
-    expect "doc-audit regression: git-bash-mark-unseen-by-hook" "" \
-        "$(CLAUDE_PROJECT_DIR=$(cygpath -w "$work/project") bash "$audit" check)"
+    windows_path=$(cygpath -w "$work/project")
+    expect "doc-audit regression: git-bash-mark-unseen-by-hook, under the threshold" "" \
+        "$(CLAUDE_PROJECT_DIR=$windows_path bash "$audit" check)"
+    expect "doc-audit regression: git-bash-mark-unseen-by-hook, the audit found" yes \
+        "$(CLAUDE_PROJECT_DIR=$windows_path DOC_AUDIT_CHANGED_LINES=10 reminder "audit of $day")"
 fi
+seq 33 2019 >>"$work/project/docs/notes.md"
+expect "doc-audit: 1999 lines changed, under the default" "" "$(bash "$audit" check)"
+echo 2020 >>"$work/project/docs/notes.md"
+expect "doc-audit: 2000 lines changed, the default reminds" yes "$(reminder ', 2000 lines of')"
+git -C "$work/project" commit -q -am "more notes"
+git -C "$work/project" commit -q --allow-empty -m "Describe the audit trailer" \
+    -m "Doc-Audit: 2026-01-01" -m "A line like the one above, in the body, records nothing."
+expect "doc-audit: a Doc-Audit line outside the trailers is not an audit" yes \
+    "$(reminder "audit of $day, 2000 lines")"
+git clone -q --depth 1 "file://$work/project" "$work/shallow"
+expect "doc-audit: shallow clone hides the audit, cannot tell" yes \
+    "$(CLAUDE_PROJECT_DIR=$work/shallow reminder 'shallow clone')"
+git -C "$work/project" config uploadpack.allowFilter true
+git clone -q --filter=blob:none "file://$work/project" "$work/partial"
+expect "doc-audit: partial clone, cannot tell" yes \
+    "$(CLAUDE_PROJECT_DIR=$work/partial reminder 'partial clone')"
+git clone -q "$work/project" "$work/refused"
+git -C "$work/refused" config core.repositoryformatversion 1
+git -C "$work/refused" config extensions.unknownToGit true
+expect "doc-audit: git refuses the repository, cannot tell" yes \
+    "$(CLAUDE_PROJECT_DIR=$work/refused reminder 'git cannot read')"
 unset CLAUDE_PROJECT_DIR
+
+# check_manifests.sh: skipped with a message where there is no claude; where there is one, a
+# skill with no front matter fails the step.
+manifests=$root/scripts/check_manifests.sh
+mkdir -p "$work/empty-path" "$work/badplugin/skills/one"
+cp -r "$root/.claude-plugin" "$work/badplugin/"
+echo "A skill with no front matter." >"$work/badplugin/skills/one/SKILL.md"
+expect "check_manifests: no claude, skipped" "plugin validate: claude is not on PATH, skipped" \
+    "$(cd "$work/badplugin" && PATH=$work/empty-path "$BASH" "$manifests")"
+if command -v claude >/dev/null; then
+    status=0
+    report=$(cd "$work/badplugin" && bash "$manifests" 2>&1) || status=$?
+    expect "check_manifests: a skill with no front matter fails, saying why" "1 yes" \
+        "$status $(grep -q 'No frontmatter block' <<<"$report" && echo yes)"
+else
+    echo "skip check_manifests: claude is not on PATH"
+fi
 
 # build-item.sh locate: needs a workbench path, finds an item by id, refuses one that is not
 # ToDo or In progress. gates: runs scripts/check.sh, fails when there is nothing to run.
