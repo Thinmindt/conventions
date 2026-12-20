@@ -60,9 +60,9 @@ of that date.
 
 `scripts/check.sh` runs every gate, locally and in CI: the privacy check and the secret scan (and
 that their copies still match the templates), `scripts/check_version.sh` (a change to what the
-plugin ships comes with a version bump), the JSON files parse, `claude plugin validate --strict`
-over the manifests and the skills (with the `claude` on PATH, or skipped with a message; CI
-installs a pinned version), shellcheck, codespell, `scripts/check_examples.sh`,
+plugin ships comes with a version bump), the JSON files parse, `scripts/check_manifests.sh`
+(`claude plugin validate --strict` over the manifests and the skills, with the `claude` on PATH,
+or skipped with a message; CI installs a pinned version), shellcheck, codespell, `scripts/check_examples.sh`,
 which parses every `python` example in the skills and runs ruff over them with the rules the guide
 itself states, and `scripts/test_scripts.sh`, which exercises the scripts, `build-item.sh`
 included, in throwaway directories. `scripts/test_readability.py` pins what `readability.py`
