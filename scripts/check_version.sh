@@ -5,16 +5,17 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-if ! git rev-parse -q --verify origin/main >/dev/null; then
+# By commit id: Git Bash rewrites origin/main:<path> as a Windows path list before git sees it.
+if ! main=$(git rev-parse -q --verify origin/main); then
     echo "version bump: no origin/main to compare with, skipped"
     exit 0
 fi
-if git diff --quiet origin/main -- skills hooks agents; then
+if git diff --quiet "$main" -- skills hooks agents; then
     echo "version bump: nothing the plugin ships differs from origin/main"
     exit 0
 fi
 version() { python3 -c 'import json, sys; print(json.load(sys.stdin)["version"])'; }
-before=$(git show origin/main:.claude-plugin/plugin.json | version)
+before=$(git show "$main:.claude-plugin/plugin.json" | version)
 now=$(version <.claude-plugin/plugin.json)
 if [ "$before" = "$now" ]; then
     echo "skills/, hooks/ or agents/ differ from origin/main, but the version is still $now;" \
