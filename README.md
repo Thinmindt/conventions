@@ -45,7 +45,7 @@ Four skills loaded when the work calls for them, and one the owner invokes:
   check.
 
 A session-start hook reminds Claude to offer the audit when a project with a `CLAUDE.md` or a
-`docs/` directory has changed by more than 500 lines since its last audit, or has no audit
+`docs/` directory has changed by more than 2000 lines since its last audit, or has no audit
 recorded (`DOC_AUDIT_CHANGED_LINES` changes the threshold). An audit is recorded by a
 `Doc-Audit: <date>` trailer on the commit that carries it, so it travels with the repository and
 nothing is written outside the tree.
