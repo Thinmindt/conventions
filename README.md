@@ -58,7 +58,9 @@ of that date.
 ## Checks
 
 `scripts/check.sh` runs every gate, locally and in CI: the privacy check and the secret scan (and
-that their copies still match the templates), the JSON files parse, shellcheck, codespell, `scripts/check_examples.sh`,
+that their copies still match the templates), `scripts/check_version.sh` (a change to what the
+plugin ships comes with a version bump), the JSON files parse, shellcheck, codespell,
+`scripts/check_examples.sh`,
 which parses every `python` example in the skills and runs ruff over them with the rules the guide
 itself states, and `scripts/test_scripts.sh`, which exercises the scripts, `build-item.sh`
 included, in throwaway directories. `scripts/test_readability.py` pins what `readability.py`
@@ -107,7 +109,15 @@ goes up once, in the last commit before a branch merges, from the number `main` 
 
 ## Updating
 
-After a merge to `main`, on each machine:
+A change to `skills/`, `hooks/` or `agents/` bumps `version` in `.claude-plugin/plugin.json`;
+the gate compares both with `origin/main` and refuses the change if the version stayed. Once the
+change is on main, tag the release from a clean checkout of it:
+
+```
+claude plugin tag --push
+```
+
+Then on each machine:
 
 ```
 claude plugin marketplace update conventions

@@ -15,6 +15,7 @@ for copy in check_private.sh check_secrets.sh; do
         exit 1
     fi
 done
+bash scripts/check_version.sh
 files '*.json' | xargs -0 -n1 python3 -m json.tool >/dev/null
 files '*.sh' | xargs -0 "${shellcheck[@]}"
 files | xargs -0 "${codespell[@]}"
