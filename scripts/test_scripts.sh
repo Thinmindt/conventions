@@ -17,50 +17,40 @@ expect() {
     fi
 }
 
-# doc-audit.sh: silent without docs, reminds when nothing is recorded or the audit is stale.
+# doc-audit.sh: silent without docs; reminds when no audit commit is reachable, is quiet right
+# after one, reminds once enough has changed since it, and says so when a shallow clone hides it.
 audit=$root/skills/doc-audit/doc-audit.sh
-export XDG_STATE_HOME=$work/state
+expect "doc-audit: mark prints the trailer" "Doc-Audit: $(date +%F)" "$(bash "$audit" mark)"
 mkdir -p "$work/nodocs" "$work/project/docs"
 expect "doc-audit: no docs, no reminder" "" "$(CLAUDE_PROJECT_DIR=$work/nodocs bash "$audit" check)"
 export CLAUDE_PROJECT_DIR=$work/project
-expect "doc-audit: none recorded, reminder" yes "$(bash "$audit" check | grep -q 'No documentation audit' && echo yes)"
-bash "$audit" mark >/dev/null
-expect "doc-audit: just marked, no reminder" "" "$(bash "$audit" check)"
-stamp=$(find "$XDG_STATE_HOME" -type f)
-echo "$(($(date +%s) - 40 * 86400)) 2000-01-01" >"$stamp"
-expect "doc-audit: 40 days old, reminder" yes "$(bash "$audit" check | grep -q '40 days ago' && echo yes)"
-unset CLAUDE_PROJECT_DIR
-
-# doc-audit.sh key: every spelling of one Windows path names one stamp. Git Bash's cygpath does the
-# rewrite on Windows; the plain fallback does it elsewhere, and leaves a POSIX path as it was.
-stamp_key() { bash "$audit" key "$1"; }
-expect 'doc-audit key: C:\X' C--Nanoclaw "$(stamp_key 'C:\Nanoclaw')"
-expect 'doc-audit key: C:/X' C--Nanoclaw "$(stamp_key 'C:/Nanoclaw')"
-expect 'doc-audit key: /c/X' C--Nanoclaw "$(stamp_key /c/Nanoclaw)"
-expect 'doc-audit key: c:\X' C--Nanoclaw "$(stamp_key 'c:\Nanoclaw')"
-if ! command -v cygpath >/dev/null; then
-    expect "doc-audit key: a POSIX path keeps its key" -home-me-project "$(stamp_key /home/me/project)"
-fi
-
-# Regression, git-bash-mark-unseen-by-hook: a mark run from Git Bash wrote -c-Nanoclaw while the
-# SessionStart hook, given C:\Nanoclaw, read C--Nanoclaw, so the audit stayed due.
-stamps=$XDG_STATE_HOME/conventions/doc-audit
-CLAUDE_PROJECT_DIR=/c/Nanoclaw bash "$audit" mark >/dev/null
-expect "doc-audit regression: git-bash-mark-unseen-by-hook" yes \
-    "$([ -f "$stamps/$(stamp_key 'C:\Nanoclaw')" ] && [ ! -f "$stamps/-c-Nanoclaw" ] && echo yes)"
-
-# On Windows, the same end to end: mark from Git Bash, check as the hook does, and a stamp
-# written under the old Git Bash name still counts.
+reminder() { bash "$audit" check | grep "$1" >/dev/null && echo yes; }
+expect "doc-audit: docs but no repository, reminder" yes "$(reminder 'No documentation audit')"
+git -C "$work/project" init -q -b main
+git -C "$work/project" config user.name Tester
+git -C "$work/project" config user.email tester@example.org
+seq 20 >"$work/project/docs/notes.md"
+git -C "$work/project" add -A
+git -C "$work/project" commit -q -m "first"
+expect "doc-audit: no audit commit, reminder" yes "$(reminder 'No documentation audit')"
+git -C "$work/project" commit -q --allow-empty -m "Audit the documentation" \
+    --trailer "$(bash "$audit" mark)"
+expect "doc-audit: just audited, no reminder" "" "$(bash "$audit" check)"
+seq 21 32 >>"$work/project/docs/notes.md"
+expect "doc-audit: 12 lines changed, under the threshold" "" "$(bash "$audit" check)"
+expect "doc-audit: past the threshold, reminder with date and count" yes \
+    "$(DOC_AUDIT_CHANGED_LINES=10 reminder "audit of $(date +%F), 12 lines of tracked files")"
+git -C "$work/project" commit -q -am "more notes"
+git clone -q --depth 1 "file://$work/project" "$work/shallow"
+expect "doc-audit: shallow clone hides the audit, cannot tell" yes \
+    "$(CLAUDE_PROJECT_DIR=$work/shallow reminder 'shallow clone')"
+# Regression, git-bash-mark-unseen-by-hook: an audit recorded from Git Bash went unseen by the
+# SessionStart hook, which Claude Code on Windows runs with a C:\X project path.
 if command -v cygpath >/dev/null; then
-    mkdir -p "$work/winproject/docs" "$work/legacy/docs"
-    CLAUDE_PROJECT_DIR=$work/winproject bash "$audit" mark >/dev/null
-    expect "doc-audit: marked from Git Bash, seen by the hook" "" \
-        "$(CLAUDE_PROJECT_DIR=$(cygpath -w "$work/winproject") bash "$audit" check)"
-    legacy=$(cygpath -m "$work/legacy" | sed 's|^\(.\):|/\L\1|; s|[^A-Za-z0-9._-]|-|g')
-    echo "$(date +%s) $(date +%F)" >"$stamps/$legacy"
-    expect "doc-audit: a stamp under the old Git Bash name counts" "" \
-        "$(CLAUDE_PROJECT_DIR=$(cygpath -w "$work/legacy") bash "$audit" check)"
+    expect "doc-audit regression: git-bash-mark-unseen-by-hook" "" \
+        "$(CLAUDE_PROJECT_DIR=$(cygpath -w "$work/project") bash "$audit" check)"
 fi
+unset CLAUDE_PROJECT_DIR
 
 # build-item.sh locate: needs a workbench path, finds an item by id, refuses one that is not
 # ToDo or In progress. gates: runs scripts/check.sh, fails when there is nothing to run.
