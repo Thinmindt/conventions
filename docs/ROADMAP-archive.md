@@ -19,8 +19,9 @@ It runs without credentials. Three calls are needed, since a path selects one th
 the marketplace manifest, the plugin manifest and the skills directory. Locally the gate uses the
 `claude` on PATH and skips with a message when there is none, since the machines that run it
 install Claude Code natively, not through a package the gate could pin; CI installs 2.1.283 with
-npm. `--strict` fails a skill with no name or description, but not malformed YAML in the front
-matter, which it reads leniently.
+npm. `--strict` fails a skill with no description, no front matter between `---` fences, or
+YAML it cannot parse, such as a bad indent or a tab. It reads some YAML leniently: an unclosed
+`[` passes, and so does a missing `name`. Checked on 2026-12-20 with 2.1.283 and 2.1.353.
 
 ## 2. Trigger the audit by change, not by time (moved 2026-12-20)
 
