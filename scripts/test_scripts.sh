@@ -1,6 +1,6 @@
 #!/bin/bash
-# Exercises doc-audit.sh, build-item.sh, the check_private.sh and check_secrets.sh templates and
-# check_examples.sh in throwaway directories.
+# Exercises doc-audit.sh, build-item.sh, the check_private.sh and check_secrets.sh templates,
+# check_examples.sh and check_version.sh in throwaway directories.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
@@ -17,49 +17,96 @@ expect() {
     fi
 }
 
-# doc-audit.sh: silent without docs, reminds when nothing is recorded or the audit is stale.
+# doc-audit.sh: silent without docs or outside git; reminds when no audit commit is reachable, is
+# quiet right after one, and reminds once the default 2000 lines have changed since it. A line
+# that is not a trailer is not an audit. Where git refuses the repository, or a shallow or partial
+# clone hides what is needed, it says it cannot tell.
 audit=$root/skills/doc-audit/doc-audit.sh
-export XDG_STATE_HOME=$work/state
+trailer=$(bash "$audit" mark)
+day=${trailer#Doc-Audit: }
+expect "doc-audit: mark prints the trailer" yes \
+    "$([[ $trailer =~ ^Doc-Audit:\ [0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && echo yes)"
 mkdir -p "$work/nodocs" "$work/project/docs"
 expect "doc-audit: no docs, no reminder" "" "$(CLAUDE_PROJECT_DIR=$work/nodocs bash "$audit" check)"
 export CLAUDE_PROJECT_DIR=$work/project
-expect "doc-audit: none recorded, reminder" yes "$(bash "$audit" check | grep -q 'No documentation audit' && echo yes)"
-bash "$audit" mark >/dev/null
-expect "doc-audit: just marked, no reminder" "" "$(bash "$audit" check)"
-stamp=$(find "$XDG_STATE_HOME" -type f)
-echo "$(($(date +%s) - 40 * 86400)) 2000-01-01" >"$stamp"
-expect "doc-audit: 40 days old, reminder" yes "$(bash "$audit" check | grep -q '40 days ago' && echo yes)"
+reminder() { bash "$audit" check | grep "$1" >/dev/null && echo yes; }
+expect "doc-audit: docs but no repository, silent" "" "$(bash "$audit" check 2>&1)"
+git -C "$work/project" init -q -b main
+git -C "$work/project" config user.name Tester
+git -C "$work/project" config user.email tester@example.org
+expect "doc-audit: a repository with no commits, reminder and nothing else" \
+    "No documentation audit is recorded for this project." \
+    "$(bash "$audit" check 2>&1 | sed 's/\. Offer .*/./')"
+seq 20 >"$work/project/docs/notes.md"
+git -C "$work/project" add -A
+git -C "$work/project" commit -q -m "first"
+expect "doc-audit: no audit commit, reminder" yes "$(reminder 'No documentation audit')"
+git -C "$work/project" commit -q --allow-empty -m "Audit the documentation" --trailer "$trailer"
+expect "doc-audit: just audited, no reminder" "" "$(bash "$audit" check)"
+seq 21 32 >>"$work/project/docs/notes.md"
+expect "doc-audit: a threshold passed, reminder with date and count" yes \
+    "$(DOC_AUDIT_CHANGED_LINES=10 reminder "audit of $day, 12 lines of tracked files")"
+# Regression, git-bash-mark-unseen-by-hook: an audit recorded from Git Bash went unseen by the
+# SessionStart hook, which Claude Code on Windows runs with a C:\X project path.
+if command -v cygpath >/dev/null; then
+    windows_path=$(cygpath -w "$work/project")
+    expect "doc-audit regression: git-bash-mark-unseen-by-hook, under the threshold" "" \
+        "$(CLAUDE_PROJECT_DIR=$windows_path bash "$audit" check)"
+    expect "doc-audit regression: git-bash-mark-unseen-by-hook, the audit found" yes \
+        "$(CLAUDE_PROJECT_DIR=$windows_path DOC_AUDIT_CHANGED_LINES=10 reminder "audit of $day")"
+fi
+seq 33 2019 >>"$work/project/docs/notes.md"
+expect "doc-audit: 1999 lines changed, under the default" "" "$(bash "$audit" check)"
+echo 2020 >>"$work/project/docs/notes.md"
+expect "doc-audit: 2000 lines changed, the default reminds" yes "$(reminder ', 2000 lines of')"
+git -C "$work/project" commit -q -am "more notes"
+git -C "$work/project" commit -q --allow-empty -m "Describe the audit trailer" \
+    -m "Doc-Audit: 2026-01-01" -m "A line like the one above, in the body, records nothing."
+expect "doc-audit: a Doc-Audit line outside the trailers is not an audit" yes \
+    "$(reminder "audit of $day, 2000 lines")"
+git clone -q --depth 1 "file://$work/project" "$work/shallow"
+expect "doc-audit: shallow clone hides the audit, cannot tell" yes \
+    "$(CLAUDE_PROJECT_DIR=$work/shallow reminder 'shallow clone')"
+git -C "$work/project" config uploadpack.allowFilter true
+git clone -q --filter=blob:none "file://$work/project" "$work/partial"
+expect "doc-audit: partial clone, cannot tell" yes \
+    "$(CLAUDE_PROJECT_DIR=$work/partial reminder 'partial clone')"
+git clone -q "$work/project" "$work/refused"
+git -C "$work/refused" config core.repositoryformatversion 1
+git -C "$work/refused" config extensions.unknownToGit true
+expect "doc-audit: git refuses the repository, cannot tell" yes \
+    "$(CLAUDE_PROJECT_DIR=$work/refused reminder 'git cannot read')"
+git clone -q "$work/project" "$work/oldpartial"
+git -C "$work/oldpartial" config core.repositoryformatversion 1
+git -C "$work/oldpartial" config extensions.partialClone origin
+expect "doc-audit: partial clone as older git marks it, cannot tell" yes \
+    "$(CLAUDE_PROJECT_DIR=$work/oldpartial reminder 'partial clone')"
+git -C "$work/project" commit -q --allow-empty -m "Audit again" --trailer "$trailer"
+expect "doc-audit: a second audit, no reminder" "" "$(bash "$audit" check 2>&1)"
+# The history before the newest audit is not read: with a commit there missing, check still works.
+git -C "$work/project" commit -q --allow-empty -m "after the audit"
+git -C "$work/project" commit -q --allow-empty -m "and after that"
+git -C "$work/project" commit -q --allow-empty -m "Audit once more" --trailer "$trailer"
+unread=$(git -C "$work/project" rev-parse HEAD~2)
+rm -f "$work/project/.git/objects/${unread:0:2}/${unread:2}"
+expect "doc-audit: the history before the audit is not read" "" "$(bash "$audit" check 2>&1)"
 unset CLAUDE_PROJECT_DIR
 
-# doc-audit.sh key: every spelling of one Windows path names one stamp. Git Bash's cygpath does the
-# rewrite on Windows; the plain fallback does it elsewhere, and leaves a POSIX path as it was.
-stamp_key() { bash "$audit" key "$1"; }
-expect 'doc-audit key: C:\X' C--Nanoclaw "$(stamp_key 'C:\Nanoclaw')"
-expect 'doc-audit key: C:/X' C--Nanoclaw "$(stamp_key 'C:/Nanoclaw')"
-expect 'doc-audit key: /c/X' C--Nanoclaw "$(stamp_key /c/Nanoclaw)"
-expect 'doc-audit key: c:\X' C--Nanoclaw "$(stamp_key 'c:\Nanoclaw')"
-if ! command -v cygpath >/dev/null; then
-    expect "doc-audit key: a POSIX path keeps its key" -home-me-project "$(stamp_key /home/me/project)"
-fi
-
-# Regression, git-bash-mark-unseen-by-hook: a mark run from Git Bash wrote -c-Nanoclaw while the
-# SessionStart hook, given C:\Nanoclaw, read C--Nanoclaw, so the audit stayed due.
-stamps=$XDG_STATE_HOME/conventions/doc-audit
-CLAUDE_PROJECT_DIR=/c/Nanoclaw bash "$audit" mark >/dev/null
-expect "doc-audit regression: git-bash-mark-unseen-by-hook" yes \
-    "$([ -f "$stamps/$(stamp_key 'C:\Nanoclaw')" ] && [ ! -f "$stamps/-c-Nanoclaw" ] && echo yes)"
-
-# On Windows, the same end to end: mark from Git Bash, check as the hook does, and a stamp
-# written under the old Git Bash name still counts.
-if command -v cygpath >/dev/null; then
-    mkdir -p "$work/winproject/docs" "$work/legacy/docs"
-    CLAUDE_PROJECT_DIR=$work/winproject bash "$audit" mark >/dev/null
-    expect "doc-audit: marked from Git Bash, seen by the hook" "" \
-        "$(CLAUDE_PROJECT_DIR=$(cygpath -w "$work/winproject") bash "$audit" check)"
-    legacy=$(cygpath -m "$work/legacy" | sed 's|^\(.\):|/\L\1|; s|[^A-Za-z0-9._-]|-|g')
-    echo "$(date +%s) $(date +%F)" >"$stamps/$legacy"
-    expect "doc-audit: a stamp under the old Git Bash name counts" "" \
-        "$(CLAUDE_PROJECT_DIR=$(cygpath -w "$work/legacy") bash "$audit" check)"
+# check_manifests.sh: skipped with a message where there is no claude; where there is one, a
+# skill with no front matter fails the step.
+manifests=$root/scripts/check_manifests.sh
+mkdir -p "$work/empty-path" "$work/badplugin/skills/one"
+cp -r "$root/.claude-plugin" "$work/badplugin/"
+echo "A skill with no front matter." >"$work/badplugin/skills/one/SKILL.md"
+expect "check_manifests: no claude, skipped" "plugin validate: claude is not on PATH, skipped" \
+    "$(cd "$work/badplugin" && PATH=$work/empty-path "$BASH" "$manifests")"
+if command -v claude >/dev/null; then
+    status=0
+    report=$(cd "$work/badplugin" && bash "$manifests" 2>&1) || status=$?
+    expect "check_manifests: a skill with no front matter fails, saying why" "1 yes" \
+        "$status $(grep -q 'No frontmatter block' <<<"$report" && echo yes)"
+else
+    echo "skip check_manifests: claude is not on PATH"
 fi
 
 # build-item.sh locate: needs a workbench path, finds an item by id, refuses one that is not
@@ -360,5 +407,28 @@ return 1 +
 MD
 expect "check_examples: example that does not parse" yes \
     "$(examples | grep 'SKILL.md:2: invalid syntax' >/dev/null && echo yes)"
+
+# check_version.sh: a change under skills/ needs a new version, compared with origin/main.
+bare=$work/origin.git
+git init -q --bare "$bare"
+plugin=$work/plugin
+mkdir -p "$plugin/.claude-plugin" "$plugin/skills/one" "$plugin/scripts"
+git -C "$plugin" init -q -b main
+git -C "$plugin" config user.name Tester
+git -C "$plugin" config user.email tester@example.org
+git -C "$plugin" remote add origin "$bare"
+cp "$root/scripts/check_version.sh" "$plugin/scripts/"
+echo '{"name": "p", "version": "1.0.0"}' >"$plugin/.claude-plugin/plugin.json"
+echo "rule" >"$plugin/skills/one/SKILL.md"
+version_status() { bash "$plugin/scripts/check_version.sh" >/dev/null 2>&1 && echo pass || echo fail; }
+git -C "$plugin" add -A
+git -C "$plugin" commit -q -m "first"
+expect "check_version: no origin/main, skipped" pass "$(version_status)"
+git -C "$plugin" push -q -u origin main
+expect "check_version: nothing differs" pass "$(version_status)"
+echo "another rule" >>"$plugin/skills/one/SKILL.md"
+expect "check_version: skill changed, version not" fail "$(version_status)"
+echo '{"name": "p", "version": "1.1.0"}' >"$plugin/.claude-plugin/plugin.json"
+expect "check_version: skill changed, version bumped" pass "$(version_status)"
 
 [ "$failures" -eq 0 ] || exit 1

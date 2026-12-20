@@ -45,9 +45,10 @@ Four skills loaded when the work calls for them, and one the owner invokes:
   check.
 
 A session-start hook reminds Claude to offer the audit when a project with a `CLAUDE.md` or a
-`docs/` directory has not had one for 30 days (`DOC_AUDIT_DAYS` changes that). The date of the
-last audit is kept per project under `${XDG_STATE_HOME:-~/.local/state}/conventions/doc-audit/`,
-outside the project, so it never shows up in a diff.
+`docs/` directory has changed by 2000 lines or more since its last audit, or has no audit
+recorded (`DOC_AUDIT_CHANGED_LINES` changes the threshold). An audit is recorded by a
+`Doc-Audit: <date>` trailer on the audit's last commit, so it travels with the repository and
+nothing is written outside the tree; a project outside git gets no reminder.
 
 ## Plans
 
@@ -58,7 +59,10 @@ of that date.
 ## Checks
 
 `scripts/check.sh` runs every gate, locally and in CI: the privacy check and the secret scan (and
-that their copies still match the templates), the JSON files parse, shellcheck, codespell, `scripts/check_examples.sh`,
+that their copies still match the templates), `scripts/check_version.sh` (a change to what the
+plugin ships comes with a version bump), the JSON files parse, `scripts/check_manifests.sh`
+(`claude plugin validate --strict` over the manifests and the skills, with the `claude` on PATH,
+or skipped with a message; CI installs a pinned version), shellcheck, codespell, `scripts/check_examples.sh`,
 which parses every `python` example in the skills and runs ruff over them with the rules the guide
 itself states, and `scripts/test_scripts.sh`, which exercises the scripts, `build-item.sh`
 included, in throwaway directories. `scripts/test_readability.py` pins what `readability.py`
@@ -107,7 +111,15 @@ goes up once, in the last commit before a branch merges, from the number `main` 
 
 ## Updating
 
-After a merge to `main`, on each machine:
+A change to `skills/`, `hooks/` or `agents/` bumps `version` in `.claude-plugin/plugin.json`;
+the gate compares both with `origin/main` and refuses the change if the version stayed. Once the
+change is on main, tag the release from a clean checkout of it:
+
+```
+claude plugin tag --push
+```
+
+Then on each machine:
 
 ```
 claude plugin marketplace update conventions

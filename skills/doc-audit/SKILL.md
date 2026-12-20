@@ -8,7 +8,7 @@ allowed-tools: Bash(bash ${CLAUDE_SKILL_DIR}/doc-audit.sh *), Bash(python3 ${CLA
 
 Documents rot quietly: the code moves on, a plan is half done, a number was true on the day it
 was measured, and a fact written in two places is soon true in one. This audit finds that rot and
-fixes it, on a schedule rather than by accident. Every document should come out of it:
+fixes it, once enough has changed rather than by accident. Every document should come out of it:
 
 1. **True** — it matches the code, the data and the machine as they are today.
 2. **Current** — a plan is the plan as it stands; finished work and history have moved out.
@@ -201,12 +201,20 @@ Group the findings:
   rewrites.
 - **Questions** the audit could not answer from the code, the data or the machine.
 
-Give measurements with their date. Then record the audit, which quiets the session-start
-reminder for this project:
+Give measurements with their date. Then record the audit in a commit of its own, the audit's last,
+made once every fix and move is committed: the report is its body, and its last line is the
+trailer `doc-audit.sh mark` prints, which is what the session-start reminder looks for. Write the
+report to the path `git rev-parse --git-path DOC_AUDIT_REPORT` prints, inside git's own
+directory, so it is never committed and never read as one of the project's notes. Then:
 
 ```
 bash ${CLAUDE_SKILL_DIR}/doc-audit.sh mark
+git commit --allow-empty -F <that path> --trailer "<the line mark printed>"
 ```
+
+`--allow-empty` makes the commit with nothing staged, so an audit that found nothing to fix is
+recorded the same way. If the project squash-merges, the trailer has to end the squash commit's
+message, or main never sees the audit: the same line anywhere else in a message records nothing.
 
 ## Between audits
 
@@ -215,6 +223,17 @@ before it goes to the owner, the way a branch that changes code gets a code revi
 build-item, whose review reads every diff it builds, a document change does not get a code
 review. A code change does not skip one because it also edits a document.
 
-The reminder at session start comes when the last recorded audit is more than 30 days old
-(`DOC_AUDIT_DAYS` changes that). Between audits, drift you notice while working is fixed if it is
-in a file you are already changing and mentioned otherwise, with an offer to run this audit.
+The reminder at session start comes when `DOC_AUDIT_CHANGED_LINES` lines (default 2000) or more
+of tracked files have changed since the last audit commit, working tree included, or when no
+audit commit is reachable. Code counts as well as documents: documents rot most when the code
+moves and they stand still. Untracked documents are outside git's view, so nothing triggers on
+them; they are checked whenever an audit runs for any other reason. A project outside git gets no
+reminder, since an audit there cannot be recorded. The reminder says it cannot tell when git
+refuses the repository, in a shallow clone whose cut hides the audit commit, and in a partial
+clone, where counting would fetch from the remote.
+
+The default is the size of a large feature or a few small ones, a judgment rather than a
+measurement, since one line can put a document out of date and no count says which. Set it per
+project by how the audits feel: too much found means lower, nothing found means higher. Between
+audits, drift you notice while working is fixed if it is in a file you are already changing and
+mentioned otherwise, with an offer to run this audit.

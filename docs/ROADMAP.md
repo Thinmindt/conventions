@@ -5,51 +5,9 @@ change that earns it. Finished items move verbatim to `ROADMAP-archive.md` under
 with the date they moved. Numbers never change. The reasoning behind most entries is in
 [survey-2026-09.md](survey-2026-09.md).
 
-The numbers give the intended order. 1, 2, 8 and 13 are small and independent. 5 comes before
+The numbers give the intended order. 8 is small and independent. 5 comes before
 the new skills (6, 9, 10, 14), so each one can be shown to earn its place. 15 and 16 come after
 what they hold out and measure (5, 6, 11).
-
-## 1. Validate the plugin in the gate
-
-`claude plugin validate --strict` checks the manifests and every skill's front matter. It passes
-today, but nothing runs it.
-
-- [ ] Add it to `scripts/check.sh`, pinned to a Claude Code version the way shellcheck and codespell
-  are pinned. First confirm it runs without credentials on CI. If it does not, the gate skips it
-  with a message, as the privacy check does with no terms.
-
-**Done means:** a SKILL.md with broken front matter fails `scripts/check.sh` locally and in CI.
-
-## 2. Trigger the audit by change, not by time
-
-Thirty days stands in for how much has changed, and stands in badly: a project untouched for a
-year has nothing new to audit, and one that changed heavily last week does. The stamp under
-`~/.local/state` is also per machine, so an ephemeral machine, such as a cloud session container,
-reports "no audit recorded" in every session, and a second workstation repeats an audit already
-done.
-
-- [ ] `doc-audit.sh mark` prints a `Doc-Audit: <date>` trailer for the audit's commit, so the
-  commit that carries the audit's fixes also marks the state that was audited. The commit's body is
-  the audit's report, so the findings travel with the state they describe (§16). Nothing is written
-  outside the tree; the state directory goes, and `DOC_AUDIT_DAYS` with it.
-- [ ] `doc-audit.sh check` finds the newest commit with that trailer and measures what has changed
-  since it: lines added and removed in tracked files (`git diff --shortstat`), working tree
-  included. It reminds when the total passes `DOC_AUDIT_CHANGED_LINES`, or when no audit commit
-  exists, and the message gives the audit's date, the lines changed and the threshold. The default
-  threshold is a measurement, not a guess: take the lines a few months of ordinary work changed in
-  a real project, and record the number and its date in the archive.
-- [ ] Code counts as well as documents, because documents rot most when the code moves and they
-  stand still. Untracked documents (`CLAUDE.local.md`, notes) are outside git's view, so nothing
-  triggers on them; the skill says they are checked whenever an audit runs for any other reason.
-- [ ] In a shallow clone the audit commit may lie beyond the cut. When no trailer is reachable and
-  `git rev-parse --is-shallow-repository` says true, `check` says it cannot tell, rather than
-  reminding.
-- [ ] Update the skill's "Report" and "Between audits" sections, the README and
-  `scripts/test_scripts.sh`.
-
-**Done means:** in a fresh clone on any machine, `check` is silent right after an audit commit and
-reminds once enough has changed since it. `scripts/test_scripts.sh` covers no audit, a fresh
-audit, churn past the threshold, and a shallow clone.
 
 ## 3. Move the documentation rules out of python-style
 
@@ -233,18 +191,6 @@ not name them. A rule a linter enforces needs no agent to remember it.
 
 **Done means:** every rule in both skills is marked either with the linter that enforces it or as
 judgment. A project seeded by `init` fails its gate on `log.info(f"...")`.
-
-## 13. CI and release hygiene
-
-- [ ] Pin `actions/checkout` and `astral-sh/setup-uv` to commit SHAs, with the version as a comment.
-  Set `permissions: contents: read` on the workflow.
-- [ ] Either stop hand-bumping by dropping `version` from `plugin.json` (installs then track the
-  commit), or have the gate fail when `skills/`, `hooks/` or `agents/` differ from `origin/main`
-  and the version does not. Choose one, and update the README's "Updating" section.
-- [ ] Tag releases with `claude plugin tag` if versions stay.
-
-**Done means:** the workflow runs green with SHA-pinned actions and read-only permissions, and a
-change to a skill without a version decision fails the gate or needs no decision.
 
 ## 14. Traps for running agents unattended
 
