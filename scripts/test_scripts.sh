@@ -102,6 +102,7 @@ Branch: item/bird-counter-7 at abc1234, 2 commits on main
 Rounds: 1 of 3; verdict: pass
 Criteria:
 1. met — the count is printed
+Live checks: 1 run from the branch, 0 by the owner on a stop, 0 after merge, 0 not met
 Practices: testing, design; 2 stood, 1 blocking, fixed; 1 refuted
 Gates: bash scripts/check.sh pass
 Lessons: kept
@@ -152,9 +153,9 @@ expect "report: a session with no transcript, not measured" yes \
     "$(report EXPORTS="$exports" CLAUDE_CODE_SESSION_ID=session-2 | grep -q '^Usage: not measured: no transcript for session session-2' && echo yes)"
 expect "report: a missing exports folder prints the block" yes \
     "$(report EXPORTS="$work/absent" | grep -q '^Next: review the branch' && echo yes)"
-block=$(printf '%s\n' "$block" | grep -v '^Retrospective:')
+block=$(printf '%s\n' "$block" | grep -v '^Live checks:')
 expect "report: a block missing a field is refused" yes \
-    "$(report EXPORTS="$exports" | grep -q 'no line starts with Retrospective:' && echo yes)"
+    "$(report EXPORTS="$exports" | grep -q 'no line starts with Live checks:' && echo yes)"
 
 # build-item.sh cites: every file:line on stdin names one tracked file at the commit and lines it has.
 cited=$work/cited

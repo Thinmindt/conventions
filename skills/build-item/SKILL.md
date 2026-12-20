@@ -80,6 +80,43 @@ report under "Out of scope, seen", not in the diff. If the criteria cannot be me
 stop at a clean commit, say which criteria are met and which are not and why, and end with the
 report; the item is split or re-agreed in its thread, not here.
 
+## Live checks before the pull request
+
+**Live checks run from the branch.** A criterion's live check runs from this branch before the
+review, unless it needs the merged commit. The only checks that need the merged commit are:
+
+- the deploy itself;
+- CI on the merge commit;
+- a read of the live install after the deploy.
+
+**Run against something other than the live install.** Use one of:
+
+- the worktree;
+- an image or service tagged with the branch name;
+- a second port, when the port needs no setting outside the repository;
+- the project's dev copy (`projects.md` names it);
+- a seat asked a plain question.
+
+When a trial run writes reports or state, point it at scratch (for conventions, `EXPORTS` and
+`WORKBENCH`). Never deploy branch code onto the live install or a live seat.
+
+**Stop and ask.** When a check needs the owner's hands, stop and ask in the session. That covers a
+key typed, a phone or a device, a restart, a setting outside the repository, or money spent. A
+probe against a paid outside service is a stop, unless the owner has already granted its key and a
+cap; then it runs within that cap. Give:
+
+1. the exact steps;
+2. what passes, and what fails;
+3. what the build does with each answer.
+
+Then wait. The build resumes with the result and records it in the evidence map as the owner's
+run, with the time and the commit it ran at. A check that can't run yet because of a stop the
+owner declines is reported as not met. It is not moved to after the merge.
+
+**Record each check.** Each live check goes in the evidence map as command → result, with the
+commit it ran at. If a fix round changes code the check exercised, run the check again at the new
+head.
+
 ## Gates
 
 ```
@@ -128,10 +165,17 @@ is done.
 
 - **The criteria reviewer**, [`item-reviewer`](../../agents/item-reviewer.md). Its prompt carries,
   verbatim: the item's criteria, scope and definition of done; the rows of `review-lessons.md`;
-  the gates' output; the evidence map; what the build observed of runtime state; the rows of
-  `known-gaps.md` whose file the diff touches; the pull request body, when there is one; the base
-  commit; and the diff, `git diff <base>...HEAD`. It returns pass or fail, each criterion met or
-  not with where it looked, and a numbered blocking list.
+  the gates' output; the evidence map; the report's two lists, "Tested before this PR" and "After
+  merge"; what the build observed of runtime state; the rows of `known-gaps.md` whose file the diff
+  touches; the pull request body, when there is one; the base commit; and the diff,
+  `git diff <base>...HEAD`. It returns pass or fail, each criterion met or not with where it
+  looked, and a numbered blocking list. It fails the round if any of these hold:
+  - a live check in the criteria doesn't say where it runs;
+  - a check in "After merge", or one missing from the evidence map, could have run from the
+    branch;
+  - a stop-and-ask was turned into an after-merge line;
+  - a live check ran at a commit older than the head, the owner's runs included, without a reason
+    the change didn't touch it.
 - **The panel**, one [`practice-reviewer`](../../agents/practice-reviewer.md) per seated lens.
   The lenses are the files in [lenses/](lenses/). Seat `testing` always, and each other lens
   whose Seat line the diff meets; write one line per seat saying what in the diff seats it, and
@@ -200,6 +244,11 @@ Rounds: <n> of 3; verdict: pass | fail
 Criteria:
 1. met | not met — <the evidence map's row: where it shows>
 2. ...
+Live checks: <n> run from the branch, <n> by the owner on a stop, <n> after merge (each with why), <n> not met
+Tested before this PR:
+- <command> → <result>, at <short sha>
+After merge:
+- <check>: <why it can't run from the branch>
 Practices: <lenses seated>; <n> stood, <n> blocking, fixed | open; <n> refuted
 Gates: <command> pass | fail; <command> pass | fail
 Lessons: kept | broken: <rule>
@@ -212,6 +261,13 @@ Retrospective:
 Next: review the branch, push, open the pull request (body: <path>) | stopped: <reason>
 REPORT
 ```
+
+The report carries **"Tested before this PR"**: each live check run from the branch or on a stop,
+as command → result with its commit. And **"After merge"**: only checks that need the merged
+commit (the deploy, CI on the merge commit, a read of the live install), each with one line on why
+it can't run from the branch. The coding session carries both into the pull request body, under
+the project template's own heading (nanoclaw's Validation, growbot-fork's "How it was tested",
+catdetector's checklist).
 
 The script adds one line after the block, `Usage:`, which the builder never writes: the session's
 time from its first transcript entry to the report, its model calls, its subagents' included, its
