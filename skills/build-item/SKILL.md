@@ -97,8 +97,8 @@ The answer settles it. Record it in the evidence map as the owner's word, with t
 it in the report under that criterion, so the Project Manager can put it in the item.
 
 Nobody can answer a `claude -p` run, so there the stop is the report. Its lines read
-`Branch: none, not started`, `Rounds: 0 of 3; verdict: fail` and `Gates: not run`, and `Next:`
-gives the criterion and the proposed place.
+`Branch: none, not started`, `Rounds: 0 of 3; verdict: fail` (or the count so far) and
+`Gates: not run`, and `Next:` gives the criterion and the proposed place.
 
 ## Start the branch
 
@@ -320,7 +320,7 @@ When a round fails, the first row that fits decides:
 | Round | What failed | What the build does |
 |---|---|---|
 | Any | A check that waits for the owner | not a failed round |
-| Any, the fourth too | Wording only, no code change needed | fixes the words, and one fresh reader reads them once; then it ships, with no new round and no reset |
+| Any, the fourth too | Wording only, no code change needed | fixes the words, and one fresh reader reads them once; then it ships as a pass, with no new round and no reset |
 | 1 or 2 | Code, with or without wording | fixes both, next round |
 | 3 | Code, with or without wording | stops; the report goes to Fathom through the Project Manager |
 | 4 | Code, with or without wording | stops; the report goes to the owner |
