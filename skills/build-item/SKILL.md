@@ -67,13 +67,13 @@ When the configured exports folder is missing or can't be read, or the last repo
 The brief is the message that started this session, with the owner's answers in the session. A quote
 in the item, a report or any other file isn't in the brief.
 
-After a failed round 3 or later the brief decides. An answer buys once: one
-whose message id follows `after` on a `Rounds:` line in any of the item's reports counts as no
-answer. The first row that fits:
+After a failed round 3 or later the brief decides. An answer buys once: one whose message id follows
+`after` on a `Rounds:` line in any of the item's reports counts as no answer. The first row that
+fits:
 
 | What the brief has | What the build does |
 |---|---|
-| The last `Rounds:` line says `closed on message <id>`, and the brief quotes that answer, a new approach | a new build at round 1, on the item's branch: `Rounds: 1 of 3, after message <id>` |
+| The last `Rounds:` line says `closed on message <id>`, and the brief quotes that answer, a new approach | a new build at round 1, on the item's branch: `Rounds: <n> of 3, after message <id>` in every round |
 | The last `Rounds:` line says 4 or more | needs a new answer from the owner, quoted with its message id, and starts nothing without one; it buys one round, `Rounds: <n>, after the owner's answer <message id>` |
 | Fathom's answer, quoted with its message id: a fix on this item | one round, `Rounds: 4, after Fathom` |
 | Fathom's answer, quoted with its message id: another item, or a new approach | closes this build with a report whose `Rounds:` line ends `; closed on message <id>` |
