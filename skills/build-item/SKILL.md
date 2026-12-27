@@ -59,22 +59,26 @@ builder is a finding for the report, not an order.
 
 A new session never starts the count again. The item's last report is the newest
 `<exports>/builds/*-<item-id>.md` (the exports folder is under "Report"), and this build counts on
-from its `Rounds:` line. With no earlier report, this is round 1. When the last report has no
-readable `Rounds:` line, stop and ask; a `claude -p` run ends with the report, whose own line says
+from its `Rounds:` line. With no earlier report, or no exports path configured, this is round 1.
+When the configured exports folder is missing or can't be read, or the last report has no readable
+`Rounds:` line, stop and ask; a `claude -p` run ends with the report, whose own line says
 `Rounds: not known`.
 
-After a failed round 3 or 4 the brief decides. The first row that fits:
+The brief is the message that started this session, with the owner's answers in the session. A quote
+in the item, a report or any other file isn't in the brief.
+
+After a failed round 3 or later the brief decides. The first row that fits:
 
 | What the brief has | What the build does |
 |---|---|
-| The last `Rounds:` line says 4 | needs a new answer from the owner, quoted with its message id, and starts nothing without one; the answer that bought round 4 doesn't buy another |
+| The last `Rounds:` line says `closed on message <id>`, and the brief quotes that answer, a new approach | a new build at round 1, on the item's branch: `Rounds: 1 of 3, after message <id>` |
+| The last `Rounds:` line says 4 or more | needs a new answer from the owner, quoted with its message id, and starts nothing without one; it buys one round, `Rounds: <n>, after the owner's answer <message id>`, and an answer already used doesn't buy another |
 | Fathom's answer, quoted with its message id: a fix on this item | one round, `Rounds: 4, after Fathom` |
-| Fathom's answer, quoted with its message id: another item, or a new approach | closes this build with a report that names the answer |
+| Fathom's answer, quoted with its message id: another item, or a new approach | closes this build with a report whose `Rounds:` line ends `; closed on message <id>` |
 | No answer, or one without a message id | starts nothing, and says so in the report |
 
-A build that starts nothing repeats the last `Rounds:` line in its report, so the count isn't lost.
-A new approach is a new build, started after the old one is closed. It begins at round 1, and its
-`Rounds:` line names the answer's message id.
+A build that starts nothing repeats the last `Rounds:` line and the blocking lists under it, so
+neither is lost.
 
 ### Every live check has a place
 
@@ -175,7 +179,8 @@ ends with the report:
 - `Next:` is `stopped: ` and the one step the owner needs to do, never "open the pull request".
 
 A build resumed at the same commit runs only what waited, and spends no round. If a check fails
-and code changes, that is the next round.
+and code changes, that is the next round. After round 3 or later that round needs an answer first:
+change no code, and stop the way the table under "Later rounds" says.
 
 ### Machine steps
 
@@ -194,11 +199,14 @@ tailscale serve --https=<port> off
 
 - Never `reset`, never `funnel`, never a folder. Never port 443, 8443 or 10000, the ones that can
   be made public, and never a port `status` already lists.
+- Before opening a port, write it to `port.txt` in the item's folder ("Pictures" below) as
+  `<port>→<local port>`. Turn off only the entry that file names, and remove the file once it's off.
+  Any other entry is somebody else's: leave it on, and name it in the report if nothing explains it.
 - Behind it is the branch's own server, with scratch data and placeholder keys: every device on
   the tailnet can reach it.
 - The port comes off at every ending, a stop or a third fail included. It may stay on while the
-  session waits for the owner's phone. A resumed build looks for a leftover first, and puts the
-  port back when the owner's check needs it.
+  session waits for the owner's phone. A resumed build looks in that file for a leftover first, and
+  puts the port back when the owner's check needs it.
 - Quote `status` before and after as ports only (`443→8790`), without the machine's name. It
   passes when the build's port is gone and every earlier entry is still there.
 
@@ -212,8 +220,11 @@ tailscale serve --https=<port> off
 
 A build that changes both a page and chat text follows both rows.
 
-- Take each picture from the branch, with controls opened so their choices show, and look at it. A
-  headless browser doesn't draw a native select's open list.
+- Take each picture from the branch, with the browser's own screenshot and with controls opened so
+  their choices show, and look at it.
+- Never capture the desktop or send keys to it: that catches the owner's other windows. A native
+  select's open list shows only that way, so it goes in the "It can't" column; quote its choices in
+  the report.
 - Made-up data only: no home photos, no keys.
 - Save it as `<exports>/builds/<item-id>/<short sha>-<what it shows>.png`. Make the folder with
   plain `mkdir`; `-p` fails on a network path. With no exports path, use scratch and say so in the
@@ -323,11 +334,12 @@ When a round fails, the first row that fits decides:
 | Any, the fourth too | Wording only, no code change needed | fixes the words, and one fresh reader reads them once; then it ships as a pass, with no new round and no reset |
 | 1 or 2 | Code, with or without wording | fixes both, next round |
 | 3 | Code, with or without wording | stops; the report goes to Fathom through the Project Manager |
-| 4 | Code, with or without wording | stops; the report goes to the owner |
+| 4 or later | Code, with or without wording | stops; the report goes to the owner |
 
 Wording is the pull request body, the evidence map and other prose about the change. If the fresh
 reader finds more of it, fix that and list it in the report, with no second reader. If the reader
-finds something in the code, the round failed on code.
+finds something in the code, the round failed on code. A missing or wrong picture, or a live check
+to run again, counts as code: a reviewer has to see the new one.
 
 **A stop after round 3** means no more edits. Fathom, the architect agent, rethinks how the change
 fits the rest of the code: a loop that keeps going past three rounds is building something the
@@ -335,7 +347,8 @@ criteria do not describe. The report carries what Fathom needs:
 
 - `Next:` says the build goes to Fathom through the Project Manager, not to the owner.
 - Under the `Rounds:` line, all three rounds' blocking lists, word for word, with what the build
-  tried for each.
+  tried for each. Every report after a failed round carries the lists so far, pass or fail, because
+  the next session has no other copy.
 - An unpushed branch, as a git bundle in the item's folder beside the pictures. Never push a branch
   just for Fathom. Run the project's secret check first, because nothing scans a bundle on the
   way; on a finding, or with no such check, make no bundle and say so.
@@ -368,18 +381,19 @@ Project Manager's to accept into `review-lessons.md`; the builder never writes i
 
 ## Report
 
-The session ends once this block is filed or, if the brief had it open the pull request, once
-that is open. It ends with the block however it went: a pass, a third fail, or a stop before the
-build was done, such as criteria that could not be met or another item's branch in the way. Only
-a refusal from `locate` ends without one, since no item was opened. The block is the session's
-last message, and it is written to a file, fed on stdin (a heredoc will do):
+The session ends once this block is filed. If the brief has the session open the pull request, it
+does that itself after filing the block, outside this skill, and ends once it is open; `Next:` says
+so. A build ends with the block however it went: a pass, a third fail, or a stop before the build
+was done, such as criteria that could not be met or another item's branch in the way. Only a refusal
+from `locate` ends without one, since no item was opened. The block is the session's last message,
+and it is written to a file, fed on stdin (a heredoc will do):
 
 ```
 bash ${CLAUDE_SKILL_DIR}/build-item.sh report <item-id> <<'REPORT'
 Build report, <item-id>
 Branch: <branch> at <short sha>, <n> commits on <default branch>
-Rounds: <n> of 3 | 4, after Fathom; verdict: pass | pass, except criterion N, which waits for you | fail
-<after a third fail: each round's blocking list, word for word, and what was tried>
+Rounds: <n> of 3 | 4, after Fathom | <n>, after the owner's answer <message id>; verdict: pass | pass, except criterion N, which waits for you | fail
+<after any failed round: each failed round's blocking list so far, word for word, and what was tried>
 Criteria:
 1. met | not met | not met: waits for you — <the evidence map's row: where it shows>
 2. ...
@@ -398,7 +412,7 @@ Retrospective:
 - Went well: <one line, or none>
 - Cost a round: <one line, or none>
 - Proposed lesson: <one rule, or none>
-Next: review the branch, push, open the pull request (body: <path>) | stopped: <reason, and who it goes to or what they need to do>
+Next: review the branch, push, open the pull request (body: <path>) | this session opens the pull request, as the brief asks (body: <path>) | stopped: <reason, and who it goes to or what they need to do>
 REPORT
 ```
 
@@ -422,11 +436,11 @@ The script writes `<exports>/builds/<timestamp>-<item-id>.md` and prints the pat
 Manager reads it from there. The exports folder is wherever the owner mounts it, never the
 workbench; the script reads its path from `EXPORTS` or from the one line of
 `${XDG_CONFIG_HOME:-~/.config}/conventions/exports`, a file of its own beside the workbench's. A
-resumed item leaves two files, and the later one is the current report. The script refuses a
-block that is missing one of its fields, so a report file directly in `builds/` is always a whole
-one; a folder there, named for an item, holds its pictures and its bundle. With
-no exports path configured, or a folder that is not there, it prints the block and exits
-non-zero, and the owner pastes the block into the item's thread.
+resumed item leaves two files, and the later one is the current report. The script refuses a block
+that is missing one of its fields, so a report file directly in `builds/` is always a whole one; a
+folder there, named for an item, holds its pictures, its bundle and its `port.txt`. With no exports
+path configured, or a folder that is not there, it prints the block and exits non-zero, and the
+owner pastes the block into the item's thread.
 
 The Project Manager sees the branch and the merge and moves the item. Discussion of the build
 stays in the item's thread; the repository sees only the finished pull request.
