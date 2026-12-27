@@ -67,12 +67,14 @@ When the configured exports folder is missing or can't be read, or the last repo
 The brief is the message that started this session, with the owner's answers in the session. A quote
 in the item, a report or any other file isn't in the brief.
 
-After a failed round 3 or later the brief decides. The first row that fits:
+After a failed round 3 or later the brief decides. An answer buys once: one
+whose message id follows `after` on a `Rounds:` line in any of the item's reports counts as no
+answer. The first row that fits:
 
 | What the brief has | What the build does |
 |---|---|
 | The last `Rounds:` line says `closed on message <id>`, and the brief quotes that answer, a new approach | a new build at round 1, on the item's branch: `Rounds: 1 of 3, after message <id>` |
-| The last `Rounds:` line says 4 or more | needs a new answer from the owner, quoted with its message id, and starts nothing without one; it buys one round, `Rounds: <n>, after the owner's answer <message id>`, and an answer already used doesn't buy another |
+| The last `Rounds:` line says 4 or more | needs a new answer from the owner, quoted with its message id, and starts nothing without one; it buys one round, `Rounds: <n>, after the owner's answer <message id>` |
 | Fathom's answer, quoted with its message id: a fix on this item | one round, `Rounds: 4, after Fathom` |
 | Fathom's answer, quoted with its message id: another item, or a new approach | closes this build with a report whose `Rounds:` line ends `; closed on message <id>` |
 | No answer, or one without a message id | starts nothing, and says so in the report |
@@ -284,8 +286,8 @@ is done.
   the gates' output; the evidence map; the report's two lists, "Tested before this PR" and "After
   merge"; the paths of the pictures; what the build observed of runtime state; the rows of `known-gaps.md` whose file the diff
   touches; the pull request body, when there is one; the base commit; and the diff,
-  `git diff <base>...HEAD`. It returns pass or fail, each criterion met or not with where it
-  looked, and a numbered blocking list. It fails the round if any of these hold:
+  `git diff <base>...HEAD`. It returns pass or fail, each criterion met, not met or waiting for the owner,
+  with where it looked, and a numbered blocking list. It fails the round if any of these hold:
   - neither the criteria nor the owner's answer in the evidence map says where a live check runs;
   - a check in "After merge", or one missing from the evidence map, could have run from the
     branch;
@@ -392,7 +394,7 @@ and it is written to a file, fed on stdin (a heredoc will do):
 bash ${CLAUDE_SKILL_DIR}/build-item.sh report <item-id> <<'REPORT'
 Build report, <item-id>
 Branch: <branch> at <short sha>, <n> commits on <default branch>
-Rounds: <n> of 3 | 4, after Fathom | <n>, after the owner's answer <message id>; verdict: pass | pass, except criterion N, which waits for you | fail
+Rounds: <n> of 3 | a form from "The rounds already spent"; verdict: pass | pass, except criterion N, which waits for you | fail
 <after any failed round: each failed round's blocking list so far, word for word and whole, and what was tried>
 Criteria:
 1. met | not met | not met: waits for you — <the evidence map's row: where it shows>
