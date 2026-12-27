@@ -381,8 +381,8 @@ Project Manager's to accept into `review-lessons.md`; the builder never writes i
 
 ## Report
 
-The session ends once this block is filed. If the brief has the session open the pull request, it
-does that itself after filing the block, outside this skill, and ends once it is open; `Next:` says
+The session ends once this block is filed. If the brief has the session open the pull request, that
+is the session's own step, outside this skill: the session ends once it is open, and `Next:` says
 so. A build ends with the block however it went: a pass, a third fail, or a stop before the build
 was done, such as criteria that could not be met or another item's branch in the way. Only a refusal
 from `locate` ends without one, since no item was opened. The block is the session's last message,
