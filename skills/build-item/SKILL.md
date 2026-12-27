@@ -348,7 +348,7 @@ criteria do not describe. The report carries what Fathom needs:
 - `Next:` says the build goes to Fathom through the Project Manager, not to the owner.
 - Under the `Rounds:` line, all three rounds' blocking lists, word for word, with what the build
   tried for each. Every report after a failed round carries the lists so far, pass or fail, because
-  the next session has no other copy.
+  the next session has no other copy. Copy each entry whole; never cut one short with "[...]".
 - An unpushed branch, as a git bundle in the item's folder beside the pictures. Never push a branch
   just for Fathom. Run the project's secret check first, because nothing scans a bundle on the
   way; on a finding, or with no such check, make no bundle and say so.
@@ -393,7 +393,7 @@ bash ${CLAUDE_SKILL_DIR}/build-item.sh report <item-id> <<'REPORT'
 Build report, <item-id>
 Branch: <branch> at <short sha>, <n> commits on <default branch>
 Rounds: <n> of 3 | 4, after Fathom | <n>, after the owner's answer <message id>; verdict: pass | pass, except criterion N, which waits for you | fail
-<after any failed round: each failed round's blocking list so far, word for word, and what was tried>
+<after any failed round: each failed round's blocking list so far, word for word and whole, and what was tried>
 Criteria:
 1. met | not met | not met: waits for you — <the evidence map's row: where it shows>
 2. ...
