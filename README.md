@@ -97,8 +97,9 @@ has reviewed goes in the ignore file the script's header names.
 
 A machine that develops the plugin may add the marketplace from its own checkout
 (`claude plugin marketplace add <checkout>`). Then what installs is whatever that folder has
-checked out. Keep it on `main`, and work on each branch in a worktree of its own. Claude
-Code loads a plugin from any folder for one session, which is how a branch is tried:
+checked out. Keep it on `main`, and work on each branch in a worktree of its own. The privacy
+check in a worktree reads the checkout's `.private-terms` and fails without one; an empty file is
+enough. Claude Code loads a plugin from any folder for one session, which is how a branch is tried:
 
 ```
 git -C <checkout> worktree add -b feature/<topic> <checkout>-<topic> main

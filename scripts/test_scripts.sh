@@ -257,6 +257,129 @@ rm "$repo/draft.md"
 git -C "$repo" -c user.email=me@zanzibar.example commit -q --allow-empty -m "second"
 expect "check_private: term in an unpushed commit's author" fail "$(status)"
 
+# check_private.sh in a main checkout and its linked worktree. Each case starts from both clean and
+# without a list, on a script the project tracks that prints the names in the gitignored .env.
+main=$work/terms
+tree=$work/terms-tree
+mkdir -p "$main/scripts"
+cp "$root/skills/doc-audit/check_private.sh" "$main/scripts/"
+cat >"$main/scripts/private_terms.sh" <<'SH'
+#!/bin/bash
+if [ -f .env ]; then cat .env; fi
+SH
+printf '.private-terms\n.env\n' >"$main/.gitignore"
+git -C "$main" init -q -b main
+git -C "$main" config user.name Tester
+git -C "$main" config user.email tester@example.org
+private() {
+    local out rc=0
+    out=$(bash "$1/scripts/check_private.sh" 2>&1) || rc=$?
+    echo "$rc $out"
+}
+# Whether the check of checkout $1 exits with $2 and its output holds $3.
+says() {
+    local got
+    got=$(private "$1")
+    case $got in "$2 "*"$3"*) echo yes ;; *) echo "$got" ;; esac
+}
+clean() { for dir in "$main" "$tree"; do git -C "$dir" reset -q --hard main && git -C "$dir" clean -q -fdx; done; }
+found="private terms found above"
+echo zanzibar >"$main/.private-terms"
+git -C "$main" add -A
+expect "check_private: a list and no commits yet" yes "$(says "$main" 0 'no commits yet')"
+echo damaged >"$main/.git/refs/heads/main"
+expect "check_private: a damaged branch" yes "$(says "$main" 1 'git log failed')"
+rm "$main/.git/refs/heads/main"
+git -C "$main" commit -q -m "first"
+git -C "$main" worktree add -q -b topic "$tree"
+
+echo "we met in Zanzibar" >"$tree/draft.md"
+expect "check_private: worktree without a list, term in a file" yes "$(says "$tree" 1 "$found")"
+rm "$tree/draft.md"
+git -C "$tree" -c user.email=me@zanzibar.example commit -q --allow-empty -m "second"
+expect "check_private: worktree without a list, term in an unpushed commit's author" yes \
+    "$(says "$tree" 1 "$found")"
+git -C "$tree" reset -q --hard main
+expect "check_private: worktree without a list, no term present" yes "$(says "$tree" 0 'none in')"
+printf wombat >"$tree/.private-terms"
+printf quokka >"$tree/.env"
+for term in wombat quokka zanzibar; do
+    echo "a $term" >"$tree/draft.md"
+    expect "check_private: worktree and main checkout lists joined, $term" yes "$(says "$tree" 1 "$found")"
+done
+
+clean
+expect "check_private: main checkout, the script prints nothing" yes "$(says "$main" 0 skipped)"
+expect "check_private: worktree, no list anywhere" yes "$(says "$tree" 1 "no list")"
+: >"$tree/.private-terms"
+expect "check_private: an empty list in the worktree is no list" yes "$(says "$tree" 1 "no list")"
+printf '# a comment\n\n' >"$main/.private-terms"
+for dir in "$main" "$tree"; do
+    expect "check_private: a list with only comments in the main checkout, ${dir##*/}" yes \
+        "$(says "$dir" 0 'list is empty')"
+done
+
+# Git Bash may refuse to make the broken link; no file there is the same case.
+clean
+for dir in "$main" "$tree"; do ln -s gone "$dir/.private-terms" 2>/dev/null || true; done
+expect "check_private: a broken link in the main checkout is no list" yes "$(says "$main" 0 skipped)"
+expect "check_private: broken links in both are no list" yes "$(says "$tree" 1 "no list")"
+
+# A folder by that name cannot be read on any platform, whoever runs the tests.
+clean
+echo zanzibar >"$main/.private-terms"
+mkdir "$tree/.private-terms"
+expect "check_private: a list that cannot be read, worktree" yes "$(says "$tree" 1 'cannot read')"
+clean
+mkdir "$main/.private-terms"
+expect "check_private: a list that cannot be read, main checkout" yes "$(says "$main" 1 'cannot read')"
+
+clean
+printf 'echo quokka\nexit 3\n' >"$main/scripts/private_terms.sh"
+for dir in "$main" "$tree"; do
+    got=$(private "$dir")
+    expect "check_private: the script fails, named without its terms, ${dir##*/}" yes \
+        "$([[ $got == "1 "*"scripts/private_terms.sh failed"* && $got != *quokka* ]] && echo yes)"
+done
+rm "$main/scripts/private_terms.sh"
+echo zanzibar >"$main/.private-terms"
+expect "check_private: the script is in the worktree only" yes \
+    "$(says "$tree" 1 'has no scripts/private_terms.sh')"
+
+# A real commit through a hook, where git's environment points every git command at the worktree.
+clean
+echo quokka >"$main/.env"
+printf '#!/bin/bash\nbash scripts/check_private.sh\n' >"$work/pre-commit"
+chmod +x "$work/pre-commit"
+cp "$work/pre-commit" "$main/.git/hooks/"
+# Commits a file saying $1 in worktree $2 and prints what git and the hook say.
+hooked() {
+    echo "$1" >"$2/draft.md"
+    git -C "$2" add -A
+    git -C "$2" commit -m "a draft" 2>&1 || true
+}
+expect "check_private: worktree commit through a hook, a term from the main checkout's script" yes \
+    "$(hooked "a quokka" "$tree" | grep -q "$found" && echo yes)"
+expect "check_private: worktree commit through a hook, no term" yes \
+    "$(hooked "a bird" "$tree" | grep -q 'private terms: none in' && echo yes)"
+git clone -q --bare "$main" "$work/terms-bare.git"
+cp "$work/pre-commit" "$work/terms-bare.git/hooks/"
+git -C "$work/terms-bare.git" config user.name Tester
+git -C "$work/terms-bare.git" config user.email tester@example.org
+git -C "$work/terms-bare.git" worktree add -q "$work/terms-bare-tree" main
+echo zanzibar >"$work/terms-bare-tree/.private-terms"
+expect "check_private: a commit through a hook in a worktree of a bare repository" yes \
+    "$(hooked "a bird" "$work/terms-bare-tree" | grep -q 'no main checkout' && echo yes)"
+
+# Git failing.
+clean
+echo zanzibar >"$main/.private-terms"
+git -C "$main" config grep.threads -1
+expect "check_private: git grep fails" yes "$(says "$main" 1 'git grep failed')"
+git -C "$main" config --unset grep.threads
+mv "$main/.git/HEAD" "$main/.git/HEAD.gone"
+expect "check_private: git cannot open the repository" yes "$(says "$main" 1 'git rev-parse failed')"
+
 # check_secrets.sh, with the pinned scanner, in a throwaway repo. The token is put together here at
 # run time, so no scanner finds one in this file.
 repo=$work/secrets
