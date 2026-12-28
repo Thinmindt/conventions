@@ -139,12 +139,19 @@ committer or message of a commit no remote has yet. Its terms come from two plac
   elsewhere, printed one per line. CatDetector's prints the cats' names from `CAT_NAMES` in
   `.env`, so the names are private without being written down twice.
 
-In a linked worktree the check reads both places in the main checkout too, and adds what it finds
-to the worktree's own. With no list in either checkout it fails there: put a `.private-terms` in the
-main checkout, an empty one when there is nothing to list. An empty one in the worktree does not
-count. In a main checkout or a fresh clone, CI's included, no list passes and the check says it
-skipped. It also fails, naming the command, when git or `private_terms.sh` fails or a list cannot be
-read.
+In a main checkout or a fresh clone, CI's included, the check passes with no list and says it
+skipped. In a linked worktree it reads both places in the main checkout too, adds what it finds to
+the worktree's own, and fails where it cannot tell what is private:
+
+- **No list in either checkout.** The owner puts a `.private-terms` in the main checkout. Whether it
+  may be empty is their decision, so ask; never add one to make the gate pass. An empty one in the
+  worktree does not count.
+- **The worktree has a `private_terms.sh` and the main checkout does not.** Add a new one on a
+  branch in the main checkout, not in a worktree.
+- **The main repository is bare,** so there is no main checkout to read.
+
+Anywhere, it fails and says what failed when git, a search or `private_terms.sh` fails or a list
+cannot be read.
 
 If the project's copy has drifted from the template, bring it back and move the difference into
 `private_terms.sh`. A project with no copy gets one as part of the audit.
@@ -215,7 +222,8 @@ and out of the pull request's text. Once every fix and move is committed:
 1. Write the whole report to `DOC_AUDIT_REPORT` in the folder
    `git rev-parse --path-format=absolute --git-common-dir` prints. That is the main checkout's git
    folder, so the report is never committed and is still there when a worktree is removed.
-2. Give the owner "Needs the owner" and "Questions" in the session, in full, before the next step.
+2. Give the owner "Needs the owner" and "Questions" in the session, in full. The commit waits until
+   they have been given.
 3. Write a second file beside it, `DOC_AUDIT_COMMIT`: a subject line, a blank line and the "Fixed"
    group, nothing else.
 4. Record the audit in a commit of its own, the audit's last. Its last line is the trailer
@@ -227,9 +235,10 @@ and out of the pull request's text. Once every fix and move is committed:
    ```
 
 5. Run the project's `scripts/check_private.sh` again, before anyone pushes: it reads the messages
-   of unpushed commits, and this one is new. On a hit, correct `DOC_AUDIT_COMMIT` and run the
-   `git commit` line again with `--amend` added. A second commit would leave the text in the first
-   one's message.
+   of unpushed commits, and this one is new. On a hit in this commit, correct `DOC_AUDIT_COMMIT` and
+   run the `git commit` line again with `--amend` added. On a hit in an earlier unpushed commit,
+   rewrite that commit. One more commit would leave the text in the history either way. Then run
+   the check again, until it passes.
 
 `--allow-empty` makes the commit with nothing staged, so an audit that found nothing to fix is
 recorded the same way. If the project squash-merges, the trailer has to end the squash commit's

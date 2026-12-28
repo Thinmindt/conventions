@@ -280,7 +280,8 @@ private() {
 says() {
     local got
     got=$(private "$1")
-    case $got in "$2 "*"$3"*) echo yes ;; *) echo "$got" ;; esac
+    # shellcheck disable=SC2254 # $3 may hold a pattern
+    case $got in "$2 "*$3*) echo yes ;; *) echo "$got" ;; esac
 }
 clean() { for dir in "$main" "$tree"; do git -C "$dir" reset -q --hard main && git -C "$dir" clean -q -fdx; done; }
 found="private terms found above"
@@ -300,6 +301,9 @@ git -C "$tree" -c user.email=me@zanzibar.example commit -q --allow-empty -m "sec
 expect "check_private: worktree without a list, term in an unpushed commit's author" yes \
     "$(says "$tree" 1 "$found")"
 git -C "$tree" reset -q --hard main
+git -C "$tree" commit -q --allow-empty -m "Audit" -m "Removed zanzibar."
+expect "check_private: term in an unpushed commit's message" yes "$(says "$tree" 1 "$found")"
+git -C "$tree" reset -q --hard main
 expect "check_private: worktree without a list, no term present" yes "$(says "$tree" 0 'none in')"
 printf wombat >"$tree/.private-terms"
 printf quokka >"$tree/.env"
@@ -310,7 +314,8 @@ done
 
 clean
 expect "check_private: main checkout, the script prints nothing" yes "$(says "$main" 0 skipped)"
-expect "check_private: worktree, no list anywhere" yes "$(says "$tree" 1 "no list")"
+expect "check_private: worktree, no list anywhere, the owner's to supply" yes \
+    "$(says "$tree" 1 "no list"*"the owner puts")"
 : >"$tree/.private-terms"
 expect "check_private: an empty list in the worktree is no list" yes "$(says "$tree" 1 "no list")"
 printf '# a comment\n\n' >"$main/.private-terms"
@@ -341,8 +346,10 @@ for dir in "$main" "$tree"; do
     expect "check_private: the script fails, named without its terms, ${dir##*/}" yes \
         "$([[ $got == "1 "*"scripts/private_terms.sh failed"* && $got != *quokka* ]] && echo yes)"
 done
-rm "$main/scripts/private_terms.sh"
+rm "$main/scripts/private_terms.sh" "$tree/scripts/private_terms.sh"
 echo zanzibar >"$main/.private-terms"
+expect "check_private: worktree, no script in either checkout" yes "$(says "$tree" 0 'none in')"
+git -C "$tree" checkout -q scripts
 expect "check_private: the script is in the worktree only" yes \
     "$(says "$tree" 1 'has no scripts/private_terms.sh')"
 
@@ -371,12 +378,26 @@ echo zanzibar >"$work/terms-bare-tree/.private-terms"
 expect "check_private: a commit through a hook in a worktree of a bare repository" yes \
     "$(hooked "a bird" "$work/terms-bare-tree" | grep -q 'no main checkout' && echo yes)"
 
-# Git failing.
+# A search that fails. git grep exits 1, as for no match, when it cannot read a file, and says so on
+# stderr; killed, it exits higher and says nothing. The stubs do both, and stop the commits' grep.
 clean
 echo zanzibar >"$main/.private-terms"
-git -C "$main" config grep.threads -1
-expect "check_private: git grep fails" yes "$(says "$main" 1 'git grep failed')"
-git -C "$main" config --unset grep.threads
+mkdir "$work/no-git-grep" "$work/no-grep"
+cat >"$work/no-git-grep/git" <<SH
+#!/bin/bash
+if [ "\$1" != grep ]; then exec "$(command -v git)" "\$@"; fi
+if [ "\$git_grep_exit" = 1 ]; then echo "error: 'notes.md': Permission denied" >&2; fi
+exit "\$git_grep_exit"
+SH
+printf '#!/bin/bash\nexit 2\n' >"$work/no-grep/grep"
+chmod +x "$work/no-git-grep/git" "$work/no-grep/grep"
+for git_grep_exit in 1 139; do
+    export git_grep_exit
+    expect "check_private: git grep fails with exit $git_grep_exit" yes \
+        "$(PATH=$work/no-git-grep:$PATH says "$main" 1 'git grep failed')"
+done
+expect "check_private: the search of the commits fails" yes \
+    "$(PATH=$work/no-grep:$PATH says "$main" 1 'grep failed on the unpushed commits')"
 mv "$main/.git/HEAD" "$main/.git/HEAD.gone"
 expect "check_private: git cannot open the repository" yes "$(says "$main" 1 'git rev-parse failed')"
 

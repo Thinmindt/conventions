@@ -17,13 +17,15 @@ dirs=$(git rev-parse --path-format=absolute --git-dir --git-common-dir) || fail 
 common=${dirs#*$'\n'}
 # In a git hook GIT_DIR names the worktree wherever git runs, so the main checkout is asked for by
 # its own git folder.
-main=''
+main=.
+checkouts=(.)
 if [ "${dirs%$'\n'*}" != "$common" ]; then
     main=$(git -C "$common/.." --git-dir="$common" rev-parse --show-toplevel) ||
         fail "this worktree has no main checkout to read a list from; $common is bare"
     if [ -f scripts/private_terms.sh ] && [ ! -f "$main/scripts/private_terms.sh" ]; then
         fail "the main checkout, $main, has no scripts/private_terms.sh and this worktree does"
     fi
+    checkouts+=("$main")
 fi
 
 # Each source ends with a newline of its own, so the next one's first term starts a line.
@@ -39,33 +41,34 @@ print_terms() {
 }
 terms=$(mktemp)
 commits=$(mktemp)
-trap 'rm -f "$terms" "$commits"' EXIT
-{
-    print_terms .
-    if [ -n "$main" ]; then print_terms "$main"; fi
-} | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; /^$/d' >"$terms"
+errors=$(mktemp)
+trap 'rm -f "$terms" "$commits" "$errors"' EXIT
+for checkout in "${checkouts[@]}"; do print_terms "$checkout"; done |
+    sed 's/^[[:space:]]*//; s/[[:space:]]*$//; /^$/d' >"$terms"
 
 if [ ! -s "$terms" ]; then
-    if [ -e "${main:-.}/.private-terms" ]; then
+    if [ -e "$main/.private-terms" ]; then
         echo "private terms: the list is empty, nothing to search for"
         exit 0
     fi
-    if [ -n "$main" ]; then
+    if [ "$main" != . ]; then
         fail "no list in this worktree or in the main checkout, $main;" \
-            "put a .private-terms file there (an empty one if there is nothing to list)"
+            "the owner puts a .private-terms file there, an empty one if they have nothing to list"
     fi
     echo "private terms: none configured, skipped"
     exit 0
 fi
 
+# Both greps exit 1 for no match and higher when they fail. git grep also exits 1 when it could not
+# read a file, and only its stderr says so.
 found=0
 searched=0
-git grep --untracked -I -n -i -w -F -f "$terms" -- . || searched=$?
-case $searched in
-    0) found=1 ;;
-    1) ;;
-    *) fail "git grep failed" ;;
-esac
+git grep --untracked -I -n -i -w -F -f "$terms" -- . 2>"$errors" || searched=$?
+if [ "$searched" -gt 1 ] || [ -s "$errors" ]; then
+    cat "$errors" >&2
+    fail "git grep failed"
+fi
+if [ "$searched" -eq 0 ]; then found=1; fi
 # A branch with no commits yet: HEAD names it and it does not resolve. On a damaged branch
 # symbolic-ref fails too, and git log then says what is wrong.
 if git symbolic-ref -q HEAD >/dev/null && ! git rev-parse -q --verify HEAD >/dev/null; then
@@ -75,7 +78,10 @@ else
         fail "git log failed"
     clear="none in tracked files or unpushed commits"
 fi
-if grep -i -w -F -f "$terms" "$commits"; then
+searched=0
+grep -i -w -F -f "$terms" "$commits" || searched=$?
+if [ "$searched" -gt 1 ]; then fail "grep failed on the unpushed commits"; fi
+if [ "$searched" -eq 0 ]; then
     echo "(in an unpushed commit; see git log HEAD --not --remotes)"
     found=1
 fi
