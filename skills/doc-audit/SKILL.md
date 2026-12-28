@@ -133,13 +133,19 @@ unchanged from `check_private.sh` in this skill's directory and run first by the
 script. It fails when a term appears in a tracked or about-to-be-added file, or in the author,
 committer or message of a commit no remote has yet. Its terms come from two places:
 
-- `.private-terms`, gitignored, one per line: the addresses, hostnames and tokens of this
-  installation. Add to it whenever a new one turns up.
+- `.private-terms`, gitignored, one per line, in the main checkout: the addresses, hostnames and
+  tokens of this installation. Add to it whenever a new one turns up.
 - `scripts/private_terms.sh`, tracked and optional: the project's own rule for terms that live
   elsewhere, printed one per line. CatDetector's prints the cats' names from `CAT_NAMES` in
   `.env`, so the names are private without being written down twice.
 
-Without either, as on CI or in a fresh clone, the check passes and says nothing is configured.
+In a linked worktree the check reads both places in the main checkout too, and adds what it finds
+to the worktree's own. With no list in either checkout it fails there: put a `.private-terms` in the
+main checkout, an empty one when there is nothing to list. An empty one in the worktree does not
+count. In a main checkout or a fresh clone, CI's included, no list passes and the check says it
+skipped. It also fails, naming the command, when git or `private_terms.sh` fails or a list cannot be
+read.
+
 If the project's copy has drifted from the template, bring it back and move the difference into
 `private_terms.sh`. A project with no copy gets one as part of the audit.
 
@@ -196,21 +202,34 @@ copies `readability.py` into `scripts/` unchanged, as it does `check_private.sh`
 
 Group the findings:
 
-- **Fixed**, each with its file.
+- **Fixed**, each with its file. This group is published in a commit message, so a line about
+  something private says what kind of thing it was and which file it was in, never the thing itself.
 - **Needs the owner:** decisions, hardware, anything needing their credentials or sudo, history
   rewrites.
 - **Questions** the audit could not answer from the code, the data or the machine.
 
-Give measurements with their date. Then record the audit in a commit of its own, the audit's last,
-made once every fix and move is committed: the report is its body, and its last line is the
-trailer `doc-audit.sh mark` prints, which is what the session-start reminder looks for. Write the
-report to the path `git rev-parse --git-path DOC_AUDIT_REPORT` prints, inside git's own
-directory, so it is never committed and never read as one of the project's notes. Then:
+Give measurements with their date. Only "Fixed" is ever committed. "Needs the owner" and
+"Questions" can hold what no public repository may carry, so they stay out of every commit message
+and out of the pull request's text. Once every fix and move is committed:
 
-```
-bash ${CLAUDE_SKILL_DIR}/doc-audit.sh mark
-git commit --allow-empty -F <that path> --trailer "<the line mark printed>"
-```
+1. Write the whole report to `DOC_AUDIT_REPORT` in the folder
+   `git rev-parse --path-format=absolute --git-common-dir` prints. That is the main checkout's git
+   folder, so the report is never committed and is still there when a worktree is removed.
+2. Give the owner "Needs the owner" and "Questions" in the session, in full, before the next step.
+3. Write a second file beside it, `DOC_AUDIT_COMMIT`: a subject line, a blank line and the "Fixed"
+   group, nothing else.
+4. Record the audit in a commit of its own, the audit's last. Its last line is the trailer
+   `doc-audit.sh mark` prints, which is what the session-start reminder looks for:
+
+   ```
+   bash ${CLAUDE_SKILL_DIR}/doc-audit.sh mark
+   git commit --allow-empty -F <DOC_AUDIT_COMMIT's path> --trailer "<the line mark printed>"
+   ```
+
+5. Run the project's `scripts/check_private.sh` again, before anyone pushes: it reads the messages
+   of unpushed commits, and this one is new. On a hit, correct `DOC_AUDIT_COMMIT` and run the
+   `git commit` line again with `--amend` added. A second commit would leave the text in the first
+   one's message.
 
 `--allow-empty` makes the commit with nothing staged, so an audit that found nothing to fix is
 recorded the same way. If the project squash-merges, the trailer has to end the squash commit's
