@@ -60,10 +60,10 @@ if [ ! -s "$terms" ]; then
 fi
 
 # Both greps exit 1 for no match and higher when they fail. git grep also exits 1 when it could not
-# read a file, and only its stderr says so.
+# read a file, and only its stderr says so. A pager's errors would land there too, so it has none.
 found=0
 searched=0
-git grep --untracked -I -n -i -w -F -f "$terms" -- . 2>"$errors" || searched=$?
+GIT_PAGER='cat' git grep --untracked -I -n -i -w -F -f "$terms" -- . 2>"$errors" || searched=$?
 if [ "$searched" -gt 1 ] || [ -s "$errors" ]; then
     cat "$errors" >&2
     fail "git grep failed"

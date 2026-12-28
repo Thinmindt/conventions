@@ -398,6 +398,16 @@ for git_grep_exit in 1 139; do
 done
 expect "check_private: the search of the commits fails" yes \
     "$(PATH=$work/no-grep:$PATH says "$main" 1 'grep failed on the unpushed commits')"
+# On a terminal git grep starts a pager, and one that is not installed is not a failed search.
+if command -v script >/dev/null; then
+    git -C "$main" config core.pager no-such-pager
+    expect "check_private: no pager on a terminal" yes \
+        "$(env -u GIT_PAGER script -qec "bash $main/scripts/check_private.sh" /dev/null </dev/null |
+            grep -q 'private terms: none in' && echo yes)"
+    git -C "$main" config --unset core.pager
+else
+    echo "skip check_private: no pager on a terminal: script is not on PATH"
+fi
 mv "$main/.git/HEAD" "$main/.git/HEAD.gone"
 expect "check_private: git cannot open the repository" yes "$(says "$main" 1 'git rev-parse failed')"
 

@@ -146,8 +146,9 @@ the worktree's own, and fails where it cannot tell what is private:
 - **No list in either checkout.** The owner puts a `.private-terms` in the main checkout. Whether it
   may be empty is their decision, so ask; never add one to make the gate pass. An empty one in the
   worktree does not count.
-- **The worktree has a `private_terms.sh` and the main checkout does not.** Add a new one on a
-  branch in the main checkout, not in a worktree.
+- **The worktree has a `private_terms.sh` and the main checkout does not.** When the default branch
+  has the script, the main checkout is behind: ask the owner to bring it up to date. A new script is
+  added on a branch in the main checkout, not in a worktree.
 - **The main repository is bare,** so there is no main checkout to read.
 
 Anywhere, it fails and says what failed when git, a search or `private_terms.sh` fails or a list
