@@ -28,6 +28,10 @@ TOKEN_KINDS = {
 }
 
 
+class NotMeasured(Exception):
+    """Why something could not be read."""
+
+
 def model_calls(entries: Iterable[dict]) -> list[dict]:
     """Each model call's message, the last entry written for it."""
     calls = {}
@@ -85,15 +89,22 @@ def read_entries(path: Path) -> list[dict]:
     return entries
 
 
-def main() -> str:
+def session_transcript() -> Path:
     session = os.environ.get("CLAUDE_CODE_SESSION_ID")
     if not session:
-        return "Usage: not measured: CLAUDE_CODE_SESSION_ID is not set"
+        raise NotMeasured("CLAUDE_CODE_SESSION_ID is not set")
     projects = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
     transcripts = sorted(projects.glob(f"*/{session}.jsonl"))
     if not transcripts:
-        return f"Usage: not measured: no transcript for session {session} under {projects}"
-    transcript = transcripts[0]
+        raise NotMeasured(f"no transcript for session {session} under {projects}")
+    return transcripts[0]
+
+
+def main() -> str:
+    try:
+        transcript = session_transcript()
+    except NotMeasured as reason:
+        return f"Usage: not measured: {reason}"
     subagents = sorted(transcript.with_suffix("").glob("subagents/*.jsonl"))
     epoch = os.environ.get("SOURCE_DATE_EPOCH")
     now = datetime.fromtimestamp(int(epoch), UTC) if epoch else datetime.now(UTC)
