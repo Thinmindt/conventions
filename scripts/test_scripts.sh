@@ -138,18 +138,39 @@ expect "build-item: check.sh passes" pass "$(gates)"
 printf '#!/bin/bash\nexit 1\n' >"$gated/scripts/check.sh"
 expect "build-item: check.sh fails" fail "$(gates)"
 
-# build-item.sh report: writes the block on stdin and the session's Usage line to
-# <exports>/builds/<timestamp>-<id>.md; refuses a block missing a field; without an exports folder
-# it prints the block. SOURCE_DATE_EPOCH fixes the timestamp and the Usage line's now; the
-# session is unset unless a test names one, so the session running the tests is not read.
+# build-item.sh report: writes the block on stdin and the script's Usage and Facts lines to
+# <exports>/builds/<timestamp>-<id>.md, run in a checkout whose branch is two commits on
+# origin/main, with two uncommitted files. SOURCE_DATE_EPOCH fixes the timestamp and the Usage
+# line's now; the session is unset unless a test names one, so the session running the tests is
+# not read.
+birds=$work/birds
+git init -q -b main "$birds"
+git -C "$birds" config user.name Tester
+git -C "$birds" config user.email tester@example.org
+git -C "$birds" commit -q --allow-empty -m "first"
+git -C "$birds" update-ref refs/remotes/origin/main main
+git -C "$birds" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+git -C "$birds" checkout -q -b item/bird-counter-7
+git -C "$birds" commit -q --allow-empty -m "count"
+git -C "$birds" branch item/feeder
+git -C "$birds" commit -q --allow-empty -m "print the count"
+mkdir "$birds/drafts"
+touch "$birds/drafts/one.md" "$birds/drafts/two.md"
+tip=$(git -C "$birds" rev-parse HEAD)
+feeder=$(git -C "$birds" rev-parse item/feeder)
 exports=$work/exports
 mkdir -p "$exports"
 block="Build report, bird-counter-7
-Branch: item/bird-counter-7 at abc1234, 2 commits on main
+Branch: item/bird-counter-7 at ${tip:0:7}, 2 commits on main
 Rounds: 1 of 3; verdict: pass
 Criteria:
 1. met — the count is printed
 Live checks: 1 run from the branch, 0 by the owner on a stop, 0 after merge, 0 not met
+PR text reads: 1
+- first reader: a count with no source
+Tested before this PR:
+- count.sh → 3 birds
+After merge: none, nothing is deployed
 Practices: testing, design; 2 stood, 1 blocking, fixed; 1 refuted
 Gates: bash scripts/check.sh pass
 Lessons: kept
@@ -160,19 +181,20 @@ Retrospective:
 - Cost a round: none
 - Proposed lesson: none
 Next: review the branch, push, open the pull request"
+in_birds() { (cd "$birds" && "$@"); }
 report() {
-    printf '%s\n' "$block" |
-        env -u EXPORTS -u CLAUDE_CODE_SESSION_ID XDG_CONFIG_HOME="$work/config" \
-            CLAUDE_CONFIG_DIR="$work/claude" SOURCE_DATE_EPOCH=1000000000 "$@" \
-            bash "$build" report bird-counter-7 2>&1 || true
+    printf '%s\n' "$block" | in_birds env -u EXPORTS -u CLAUDE_CODE_SESSION_ID XDG_CONFIG_HOME="$work/config" \
+        CLAUDE_CONFIG_DIR="$work/claude" SOURCE_DATE_EPOCH=1000000000 "$@" \
+        bash "$build" report bird-counter-7 2>&1 || true
 }
 expect "report: no exports configured, prints the block" yes \
     "$(report | grep -q '^Build report, bird-counter-7' && echo yes)"
 first=$exports/builds/2001-09-09T014640Z-bird-counter-7.md
 expect "report: EXPORTS set, file named by timestamp and id" "report=$first" "$(report EXPORTS="$exports" | head -n1)"
 unmeasured="Usage: not measured: CLAUDE_CODE_SESSION_ID is not set"
-expect "report: the file holds the block, then the Usage line" yes \
-    "$(printf '%s\n%s\n' "$block" "$unmeasured" | cmp -s - "$first" && echo yes)"
+expect "report: the file holds the block, then the Usage line, then the Facts line" yes \
+    "$(printf '%s\n%s\n' "$block" "$unmeasured" | cmp -s - <(head -n -1 "$first") &&
+        tail -n1 "$first" | grep -q '^Facts: ' && echo yes)"
 
 # The Usage line: from the transcript's first entry to now; each model call once, though the
 # transcript writes a message in one entry per content block; the subagent's calls included; the
@@ -194,15 +216,123 @@ call s1 claude-haiku-5-5 10 500 4000 1500 >"$session/subagents/agent-a1.jsonl"
 expect "report: the Usage line, printed" \
     "Usage: 1h 30m since the session started; 2 model calls (1 in this session, 1 in 1 subagent); tokens: 1.8k output, 12 input, 1.5k cache writes, 24.0k cache reads; models: claude-opus-5-5 1, claude-haiku-5-5 1" \
     "$(report EXPORTS="$exports" CLAUDE_CODE_SESSION_ID=session-1 | sed -n 2p)"
-expect "report: the Usage line ends the file" yes \
-    "$(tail -n1 "$first" | grep -q '^Usage: 1h 30m' && echo yes)"
+expect "report: the Usage line, in the file" yes "$(grep -q '^Usage: 1h 30m' "$first" && echo yes)"
 expect "report: a session with no transcript, not measured" yes \
     "$(report EXPORTS="$exports" CLAUDE_CODE_SESSION_ID=session-2 | grep -q '^Usage: not measured: no transcript for session session-2' && echo yes)"
 expect "report: a missing exports folder prints the block" yes \
     "$(report EXPORTS="$work/absent" | grep -q '^Next: review the branch' && echo yes)"
-block=$(printf '%s\n' "$block" | grep -v '^Live checks:')
-expect "report: a block missing a field is refused" yes \
-    "$(report EXPORTS="$exports" | grep -q 'no line starts with Live checks:' && echo yes)"
+
+# The Facts line. session-1 started one PR text reader and one other helper; the field names are
+# Claude Code's own.
+helper() {
+    : >"$session/subagents/agent-$1.jsonl"
+    printf '{"agentType":"%s","description":"%s","spawnDepth":1}\n' "$2" "$3" \
+        >"$session/subagents/agent-$1.meta.json"
+}
+rm "$session/subagents/"*
+helper a1 general-purpose "PR text, first read"
+helper a2 conventions:item-reviewer "Criteria review, round 1"
+facts() { report EXPORTS="$exports" CLAUDE_CODE_SESSION_ID=session-1 "$@" | grep '^Facts: '; }
+# Whether $1 holds $2, which may be a pattern.
+# shellcheck disable=SC2254
+holds() { case $1 in *$2*) echo yes ;; *) echo "$1" ;; esac; }
+good=$block
+# The good report with the sed edits given.
+edited() { printf '%s\n' "$good" | sed "$@"; }
+helpers='helpers: 1 "PR text"; other helpers: "Criteria review, round 1 (conventions:item-reviewer)"'
+expect "report: the Facts line, printed" yes "$(holds "$(facts)" \
+    "Facts: branches: item/bird-counter-7 at $tip, commits ahead of origin/main: 2; uncommitted files: 2 in */birds; $helpers")"
+block=$(edited "s/^Branch:.*/Branch: A: item\/bird-counter-7 at ${tip:0:7}, 2 commits on main. B: item\/feeder at $feeder, 1 commit on main; CI green at ${tip:0:7}/")
+expect "report: several branches" yes "$(holds "$(facts)" \
+    "branches: item/bird-counter-7 at $tip, commits ahead of origin/main: 2, item/feeder at $feeder, commits ahead of origin/main: 1; uncommitted")"
+block=$(edited "s/^Branch:.*/Branch: item\/gone at abc1234, 2 commits on main; item\/feeder at $feeder, 1 commit on main/")
+expect "report: a branch that is not in the checkout" yes "$(holds "$(facts)" \
+    "branches: item/gone not measured: fatal: 'refs/heads/item/gone'*, item/feeder at $feeder, commits ahead of origin/main: 1; uncommitted")"
+block=$(edited "s/^Branch:.*/Branch: none; item\/feeder at abc1234, 1 commit on main, was dropped/")
+expect "report: no branch" yes "$(holds "$(facts)" "branches: no branch; uncommitted files: 2 in")"
+block=$good
+git -C "$birds" symbolic-ref -d refs/remotes/origin/HEAD
+expect "report: a repository with no remote, counted from main" yes \
+    "$(holds "$(facts)" "at $tip, commits ahead of main: 2;")"
+git -C "$birds" branch -q -m main trunk
+expect "report: no default branch to count from, the commit still given" yes \
+    "$(holds "$(facts)" "at $tip, commits ahead of main: not measured: fatal: *; uncommitted files: 2 in")"
+git -C "$birds" branch -q -m trunk main
+expect "report: outside a repository, git not measured, the helpers still given" yes \
+    "$(holds "$(birds=$work/nodocs facts)" \
+        "item/bird-counter-7 not measured: fatal: not a git repository*; uncommitted files: not measured: fatal: not a git repository*; $helpers")"
+block=$(edited 's/^PR text reads: 1/PR text reads: 2/; s/^- first reader.*/&\n- second reader: nothing/')
+expect "report: fewer readers in the transcript than reads" yes \
+    "$(holds "$(facts)" "helpers: 1 \"PR text\" in this session's transcript, 2 reads in the report; other")"
+block=$good
+expect "report: no session, helpers not measured, git still given" yes \
+    "$(holds "$(facts CLAUDE_CODE_SESSION_ID=)" "at $tip, *; helpers: not measured: CLAUDE_CODE_SESSION_ID is not set")"
+echo '{"agentType":"Explore"}' >"$session/subagents/agent-a2.meta.json"
+expect "report: a helper file without a description" yes \
+    "$(holds "$(facts)" "helpers: not measured: agent-a2.meta.json: KeyError('description')")"
+echo '{"description":"Criteria review, round 1"}' >"$session/subagents/agent-a2.meta.json"
+expect "report: a helper file without a type" yes \
+    "$(holds "$(facts)" "helpers: not measured: agent-a2.meta.json: KeyError('agentType')")"
+echo '{"agentTy' >"$session/subagents/agent-a2.meta.json"
+expect "report: a helper file that is not JSON" yes \
+    "$(holds "$(facts)" "helpers: not measured: agent-a2.meta.json: JSONDecodeError")"
+rm "$session/subagents/agent-a2.meta.json"
+expect "report: a helper with no file" yes \
+    "$(holds "$(facts)" "helpers: not measured: agent-a2.meta.json: FileNotFoundError")"
+helper a2 conventions:item-reviewer "Criteria review, round 1"
+mkdir "$work/broken"
+cp "$root"/skills/build-item/*.{sh,py} "$work/broken/"
+echo 'raise SystemExit(1)' >"$work/broken/facts.py"
+expect "report: facts.py fails, the report still goes out" "report=$first Facts: not measured: facts.py failed" \
+    "$(build=$work/broken/build-item.sh report EXPORTS="$exports" | sed -n '1p;$p' | paste -sd' ')"
+
+# What report refuses: every problem in one message, exit 1, and nothing written.
+refusals=$work/refusals
+mkdir "$refusals"
+refused() {
+    local out rc=0
+    out=$(printf '%s\n' "$1" | in_birds env CLAUDE_CONFIG_DIR="$work/claude" CLAUDE_CODE_SESSION_ID=session-1 \
+        EXPORTS="$refusals" bash "$build" report bird-counter-7 2>&1) || rc=$?
+    if [ -n "$(ls "$refusals")" ]; then echo "wrote a file"; fi
+    echo "$rc $out"
+}
+got=$(refused "$(edited 's/^Build report, .*/Build report, bird-counter-70/; s/^Branch:.*/Branch: item\/feeder at abc1234/
+    /^Tested before/d; /^After merge/d; /^Live checks/d; s/^PR text reads: 1/PR text reads: 2/; /^- count.sh/d')
+Usage: 1m
+Facts: none")
+for problem in "no line starts with Build report, bird-counter-7" "no line starts with Live checks:" \
+    "no line starts with Tested before this PR:" "no line starts with After merge:" \
+    "Usage: is the script's to write" "Facts: is the script's to write" "Branch: is missing, or gives neither" \
+    'PR text reads: says 2, and 1 lines starting "- " are under it'; do
+    expect "report refuses, in one message: $problem" yes "$(holds "$got" "$problem")"
+done
+expect "report refuses with exit 1 and writes nothing" "1 not a Build report for bird-counter-7:" "${got%%$'\n'*}"
+got=$(refused "$(edited 's/^PR text reads: 1/PR text reads: 0/; /^- first reader/d')")
+expect "report refuses: 0 reads with no reason" yes "$(holds "$got" "PR text reads: 0 needs a reason")"
+expect "report refuses: more readers in the transcript than reads" yes \
+    "$(holds "$got" 'PR text reads: says 0, and the session started 1 readers: "PR text, first read (general-purpose)"')"
+expect "report refuses: no PR text reads line" yes \
+    "$(holds "$(refused "$(edited '/^PR text reads/d')")" "PR text reads: is missing")"
+expect "report refuses: a commit that is not the branch's tip" yes \
+    "$(holds "$(refused "$(edited "s/at ${tip:0:7}/at ${feeder:0:7}/")")" \
+        "Branch: item/bird-counter-7 is at $tip in git, not ${feeder:0:7}")"
+rm "$session/subagents/"*
+block=$(edited 's/^PR text reads: 1/PR text reads: 0, no pull request/; /^- first reader/d')
+expect "report: 0 reads with a reason, in a session with no helpers" yes \
+    "$(holds "$(facts)" 'helpers: 0 "PR text"; other helpers: none')"
+
+# When the folder can't be made or the file can't be written, the whole block is printed, exit 2.
+block=$good
+unwritten() {
+    local out rc=0
+    out=$(printf '%s\n' "$block" | in_birds env -u CLAUDE_CODE_SESSION_ID SOURCE_DATE_EPOCH=1000000000 \
+        EXPORTS="$1" bash "$build" report bird-counter-7 2>/dev/null) || rc=$?
+    [ "$rc" = 2 ] && holds "$out" "$block"$'\n'"Usage: *"$'\n'"Facts: "
+}
+mkdir -p "$work/no-folder" "$work/no-file/builds/$(basename "$first")"
+: >"$work/no-folder/builds"
+expect "report: the builds folder can't be made, prints the block" yes "$(unwritten "$work/no-folder")"
+expect "report: the file can't be written, prints the block" yes "$(unwritten "$work/no-file")"
 
 # build-item.sh cites: every file:line on stdin names one tracked file at the commit and lines it has.
 cited=$work/cited

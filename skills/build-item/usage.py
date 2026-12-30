@@ -10,6 +10,7 @@ Usage: python3 -I usage.py
 The session is $CLAUDE_CODE_SESSION_ID, the config folder $CLAUDE_CONFIG_DIR or ~/.claude, and now
 $SOURCE_DATE_EPOCH or the clock.
 Prints one line. build-item.sh writes the report even when this fails, so none is lost to it.
+facts.py finds the session's transcript through session_transcript() here.
 """
 
 import json

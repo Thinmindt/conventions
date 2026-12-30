@@ -37,9 +37,10 @@ Four skills loaded when the work calls for them, and one the owner invokes:
   `agents/finding-verifier.md` tries to refute what the panel found. After a third failed round it
   stops, and the report goes to Fathom, the architect agent, whose answer can buy one more round.
   It ends with a build report written to a dated file in the exports folder the Project Manager
-  reads, closed by a line of the session's time and tokens that `usage.py` reads from the
-  session's transcript. It never pushes, opens a pull request or writes to the workbench. The
-  workbench and exports paths live in `WORKBENCH` and `EXPORTS`, or in
+  reads. The script closes it with a line of the session's time and tokens (`usage.py`, from the
+  session's transcript) and a line of facts from git and the session's helper runs (`facts.py`),
+  and refuses a report that disagrees with them. It never pushes, opens a pull request or writes
+  to the workbench. The workbench and exports paths live in `WORKBENCH` and `EXPORTS`, or in
   `${XDG_CONFIG_HOME:-~/.config}/conventions/workbench` and `.../conventions/exports`, one file
   each, outside every project. The lenses are rewritten for a diff from the expert lenses of
   NanoClaw's architect agent template, and `cites.py` is a smaller form of that agent's citation

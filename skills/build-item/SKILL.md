@@ -373,6 +373,11 @@ with the diff, and the report's Next line points to it. After the last round it 
 not patched, for a reader with 60 seconds: one fact per bullet, each fact once, no build history.
 It names each picture and what it shows, without the path: the body can be public.
 
+Start every agent that reads this text with a description that begins "PR text", such as
+"PR text, first read"; the fresh reader of a wording fix is one of them. The script counts the
+readers by those two words. The criteria reviewer isn't one, though it gets the text too. All the
+reads finish before the report is filed, also when the session opens the pull request afterward.
+
 ## Retrospective
 
 The last build step, however the build ended, is the retrospective. It has three lines, each one
@@ -388,12 +393,13 @@ is the session's own step, outside this skill: the session ends once it is open,
 so. A build ends with the block however it went: a pass, a third fail, or a stop before the build
 was done, such as criteria that could not be met or another item's branch in the way. Only a refusal
 from `locate` ends without one, since no item was opened. The block is the session's last message,
-and it is written to a file, fed on stdin (a heredoc will do):
+and it is written to a file, fed on stdin (a heredoc will do). Run it from the checkout that holds
+the branch, because the script checks the report against git there:
 
 ```
 bash ${CLAUDE_SKILL_DIR}/build-item.sh report <item-id> <<'REPORT'
 Build report, <item-id>
-Branch: <branch> at <short sha>, <n> commits on <default branch>
+Branch: <branch> at <short sha>, <n> commits on <default branch> | none, <why>
 Rounds: <n> of 3 | a form from "The rounds already spent"; verdict: pass | pass, except criterion N, which waits for you | fail
 <after any failed round: each failed round's blocking list so far, word for word and whole, and what was tried>
 Criteria:
@@ -405,6 +411,8 @@ Tested before this PR:
 - <picture's path>: <what it shows>; shown to the owner | not shown, for the Project Manager to post
 After merge:
 - <check>: <why it can't run from the branch>
+PR text reads: <n> | 0, <why>
+- <reader>: <what it caught, or nothing>
 Practices: <lenses seated>; <n> stood, <n> blocking, fixed | open; <n> refuted
 Gates: <command> pass | fail; <command> pass | fail
 Lessons: kept | broken: <rule>
@@ -426,13 +434,28 @@ it can't run from the branch. The coding session carries both into the pull requ
 the project template's own heading (nanoclaw's Validation, growbot-fork's "How it was tested",
 catdetector's checklist), with each picture named by what it shows and not by its path.
 
-The script adds one line after the block, `Usage:`, which the builder never writes: the session's
+**"PR text reads"** has one line under it per read of the pull request's text ("Pull request
+body"), each starting with "- ": what that reader caught, or "nothing". "Tested before this PR:" and
+"After merge:" may say "none, <why>". A build that stopped early still has every line. With several
+branches, `Branch:` gives each one in full, `<branch> at <short sha>, <n> commits on <default
+branch>`, separated by semicolons; the script checks only what has that form.
+
+The script refuses a report the builder can put right, naming everything wrong with it at once, and
+writes nothing: a missing line, a title that names another item, a count of reads that differs from
+the lines under it, a 0 with no reason, a commit that isn't the branch's tip, or more "PR text"
+helpers in the session's transcript than reads in the report. Fix the lines and file it again.
+
+The script adds two lines after the block, which the builder never writes. `Usage:` is the session's
 time from its first transcript entry to the report, its model calls, its subagents' included, its
 tokens by kind (output, input, cache writes, cache reads) and the models that ran. It reads them
 from the session's transcript (`usage.py`, the session from `CLAUDE_CODE_SESSION_ID`), so the time
 counts waits on the owner and on queued tests too. When the transcript cannot be read, the line
-says `not measured` and why, and the report is written anyway. The script prints the line; the
-session's last message is the block followed by that line, copied as printed.
+says `not measured` and why, and the report is written anyway. `Facts:` (`facts.py`) gives each
+named branch's full commit and how many commits it is ahead of the default branch, the uncommitted
+files in the checkout, how many "PR text" helpers the session started, and what every other helper
+was started for. A part that can't be read says `not measured` and why, and the others still stand.
+The script prints both lines; the session's last message is the block followed by them, copied as
+printed.
 
 The script writes `<exports>/builds/<timestamp>-<item-id>.md` and prints the path; the Project
 Manager reads it from there. The exports folder is wherever the owner mounts it, never the
@@ -441,8 +464,8 @@ workbench; the script reads its path from `EXPORTS` or from the one line of
 resumed item leaves two files, and the later one is the current report. The script refuses a block
 that is missing one of its fields, so a report file directly in `builds/` is always a whole one; a
 folder there, named for an item, holds its pictures, its bundle and its `port.txt`. With no exports
-path configured, or a folder that is not there, it prints the block and exits non-zero, and the
-owner pastes the block into the item's thread.
+path configured, a folder that is not there, or a file that can't be written, it prints the block
+and exits non-zero, and the owner pastes the block into the item's thread.
 
 The Project Manager sees the branch and the merge and moves the item. Discussion of the build
 stays in the item's thread; the repository sees only the finished pull request.
