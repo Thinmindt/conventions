@@ -129,6 +129,8 @@ report)
     file=$exports/builds/$(stamp)-$id.md
     # Not mkdir -p: on a UNC path like //host/share/exports it tries to create //host and fails.
     if ! { [ -d "$exports/builds" ] || mkdir "$exports/builds"; } || ! printf '%s\n' "$block" >"$file"; then
+        # A cut-short file would pass for a whole report.
+        rm -f "$file" 2>/dev/null || true
         echo "could not write $file" >&2
         printf '%s\n' "$block"
         exit 2

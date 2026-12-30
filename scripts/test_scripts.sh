@@ -219,8 +219,6 @@ expect "report: the Usage line, printed" \
 expect "report: the Usage line, in the file" yes "$(grep -q '^Usage: 1h 30m' "$first" && echo yes)"
 expect "report: a session with no transcript, not measured" yes \
     "$(report EXPORTS="$exports" CLAUDE_CODE_SESSION_ID=session-2 | grep -q '^Usage: not measured: no transcript for session session-2' && echo yes)"
-expect "report: a missing exports folder prints the block" yes \
-    "$(report EXPORTS="$work/absent" | grep -q '^Next: review the branch' && echo yes)"
 
 # The Facts line. session-1 started one PR text reader and one other helper; the field names are
 # Claude Code's own.
@@ -231,7 +229,7 @@ helper() {
 }
 rm "$session/subagents/"*
 helper a1 general-purpose "PR text, first read"
-helper a2 conventions:item-reviewer "Criteria review, round 1"
+helper a2 conventions:item-reviewer "Criteria review — round 1"
 facts() { report EXPORTS="$exports" CLAUDE_CODE_SESSION_ID=session-1 "$@" | grep '^Facts: '; }
 # Whether $1 holds $2, which may be a pattern.
 # shellcheck disable=SC2254
@@ -239,17 +237,17 @@ holds() { case $1 in *$2*) echo yes ;; *) echo "$1" ;; esac; }
 good=$block
 # The good report with the sed edits given.
 edited() { printf '%s\n' "$good" | sed "$@"; }
-helpers='helpers: 1 "PR text"; other helpers: "Criteria review, round 1 (conventions:item-reviewer)"'
+helpers='helpers: 1 "PR text"; other helpers: "Criteria review — round 1 (conventions:item-reviewer)"'
 expect "report: the Facts line, printed" yes "$(holds "$(facts)" \
     "Facts: branches: item/bird-counter-7 at $tip, commits ahead of origin/main: 2; uncommitted files: 2 in */birds; $helpers")"
 block=$(edited "s/^Branch:.*/Branch: A: item\/bird-counter-7 at ${tip:0:7}, 2 commits on main. B: item\/feeder at $feeder, 1 commit on main; CI green at ${tip:0:7}/")
 expect "report: several branches" yes "$(holds "$(facts)" \
     "branches: item/bird-counter-7 at $tip, commits ahead of origin/main: 2, item/feeder at $feeder, commits ahead of origin/main: 1; uncommitted")"
-block=$(edited "s/^Branch:.*/Branch: item\/gone at abc1234, 2 commits on main; item\/feeder at $feeder, 1 commit on main/")
+block=$(edited "s/^Branch:.*/Branch: gone at abc1234, 2 commits on main; item\/feeder at $feeder, 1 commit on main/")
 expect "report: a branch that is not in the checkout" yes "$(holds "$(facts)" \
-    "branches: item/gone not measured: fatal: 'refs/heads/item/gone'*, item/feeder at $feeder, commits ahead of origin/main: 1; uncommitted")"
-block=$(edited "s/^Branch:.*/Branch: none; item\/feeder at abc1234, 1 commit on main, was dropped/")
-expect "report: no branch" yes "$(holds "$(facts)" "branches: no branch; uncommitted files: 2 in")"
+    "branches: gone not measured: fatal: 'refs/heads/gone'*, item/feeder at $feeder, commits ahead of origin/main: 1; uncommitted")"
+block=$(edited "s/^Build report, .*/& (part a)/; s/^Branch:.*/Branch: none; item\/feeder at abc1234, 1 commit on main, was dropped/")
+expect "report: no branch, and a title with more after the id" yes "$(holds "$(facts)" "branches: no branch; uncommitted files: 2 in")"
 block=$good
 git -C "$birds" symbolic-ref -d refs/remotes/origin/HEAD
 expect "report: a repository with no remote, counted from main" yes \
@@ -270,7 +268,7 @@ expect "report: no session, helpers not measured, git still given" yes \
 echo '{"agentType":"Explore"}' >"$session/subagents/agent-a2.meta.json"
 expect "report: a helper file without a description" yes \
     "$(holds "$(facts)" "helpers: not measured: agent-a2.meta.json: KeyError('description')")"
-echo '{"description":"Criteria review, round 1"}' >"$session/subagents/agent-a2.meta.json"
+echo '{"description":"Criteria review — round 1"}' >"$session/subagents/agent-a2.meta.json"
 expect "report: a helper file without a type" yes \
     "$(holds "$(facts)" "helpers: not measured: agent-a2.meta.json: KeyError('agentType')")"
 echo '{"agentTy' >"$session/subagents/agent-a2.meta.json"
@@ -279,7 +277,7 @@ expect "report: a helper file that is not JSON" yes \
 rm "$session/subagents/agent-a2.meta.json"
 expect "report: a helper with no file" yes \
     "$(holds "$(facts)" "helpers: not measured: agent-a2.meta.json: FileNotFoundError")"
-helper a2 conventions:item-reviewer "Criteria review, round 1"
+helper a2 conventions:item-reviewer "Criteria review — round 1"
 mkdir "$work/broken"
 cp "$root"/skills/build-item/*.{sh,py} "$work/broken/"
 echo 'raise SystemExit(1)' >"$work/broken/facts.py"
@@ -296,32 +294,34 @@ refused() {
     if [ -n "$(ls "$refusals")" ]; then echo "wrote a file"; fi
     echo "$rc $out"
 }
-got=$(refused "$(edited 's/^Build report, .*/Build report, bird-counter-70/; s/^Branch:.*/Branch: item\/feeder at abc1234/
+got=$(refused "$(edited 's/^Build report, .*/Build report, bird-counter-70/; s/^Branch:.*/Branch: item\/feeder/
     /^Tested before/d; /^After merge/d; /^Live checks/d; s/^PR text reads: 1/PR text reads: 2/; /^- count.sh/d')
 Usage: 1m
 Facts: none")
-for problem in "no line starts with Build report, bird-counter-7" "no line starts with Live checks:" \
+for problem in 'the title line must be "Build report, bird-counter-7"' "no line starts with Live checks:" \
     "no line starts with Tested before this PR:" "no line starts with After merge:" \
     "Usage: is the script's to write" "Facts: is the script's to write" "Branch: is missing, or gives neither" \
-    'PR text reads: says 2, and 1 lines starting "- " are under it'; do
+    'PR text reads: says 2, and 1 follow it: one unbroken line per read'; do
     expect "report refuses, in one message: $problem" yes "$(holds "$got" "$problem")"
 done
 expect "report refuses with exit 1 and writes nothing" "1 not a Build report for bird-counter-7:" "${got%%$'\n'*}"
-got=$(refused "$(edited 's/^PR text reads: 1/PR text reads: 0/; /^- first reader/d')")
+got=$(refused "$(edited 's/^PR text reads: 1/PR text reads: 0/')")
+expect "report refuses: 0 reads with a line under it" yes "$(holds "$got" "PR text reads: says 0, and 1 follow it")"
 expect "report refuses: 0 reads with no reason" yes "$(holds "$got" "PR text reads: 0 needs a reason")"
 expect "report refuses: more readers in the transcript than reads" yes \
     "$(holds "$got" 'PR text reads: says 0, and the session started 1 readers: "PR text, first read (general-purpose)"')"
-expect "report refuses: no PR text reads line" yes \
-    "$(holds "$(refused "$(edited '/^PR text reads/d')")" "PR text reads: is missing")"
-expect "report refuses: a commit that is not the branch's tip" yes \
-    "$(holds "$(refused "$(edited "s/at ${tip:0:7}/at ${feeder:0:7}/")")" \
-        "Branch: item/bird-counter-7 is at $tip in git, not ${feeder:0:7}")"
+got=$(refused "$(edited '/^PR text reads/d; /^Branch:/d')")
+expect "report refuses: no PR text reads line" yes "$(holds "$got" "PR text reads: is missing")"
+expect "report refuses: no Branch line" yes "$(holds "$got" "Branch: is missing")"
+expect "report refuses: a commit that is not the tip of the second branch named" yes \
+    "$(holds "$(refused "$(edited 's/^Branch:.*/&; item\/feeder at abc1234, merged/')")" \
+        "Branch: item/feeder is at $feeder in git, not abc1234")"
 rm "$session/subagents/"*
 block=$(edited 's/^PR text reads: 1/PR text reads: 0, no pull request/; /^- first reader/d')
 expect "report: 0 reads with a reason, in a session with no helpers" yes \
     "$(holds "$(facts)" 'helpers: 0 "PR text"; other helpers: none')"
 
-# When the folder can't be made or the file can't be written, the whole block is printed, exit 2.
+# Without the exports folder, or when the file can't be written, the whole block is printed, exit 2.
 block=$good
 unwritten() {
     local out rc=0
@@ -331,8 +331,14 @@ unwritten() {
 }
 mkdir -p "$work/no-folder" "$work/no-file/builds/$(basename "$first")"
 : >"$work/no-folder/builds"
+expect "report: a missing exports folder prints the block" yes "$(unwritten "$work/absent")"
 expect "report: the builds folder can't be made, prints the block" yes "$(unwritten "$work/no-folder")"
 expect "report: the file can't be written, prints the block" yes "$(unwritten "$work/no-file")"
+# A device that is always full stands in for a disk that fills up mid-write.
+mkdir -p "$work/full/builds"
+ln -s /dev/full "$work/full/builds/$(basename "$first")"
+expect "report: the disk is full, prints the block" yes "$(unwritten "$work/full")"
+expect "report: the disk is full, no cut-short file is left" "" "$(ls "$work/full/builds")"
 
 # build-item.sh cites: every file:line on stdin names one tracked file at the commit and lines it has.
 cited=$work/cited

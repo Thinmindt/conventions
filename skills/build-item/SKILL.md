@@ -435,15 +435,17 @@ the project template's own heading (nanoclaw's Validation, growbot-fork's "How i
 catdetector's checklist), with each picture named by what it shows and not by its path.
 
 **"PR text reads"** has one line under it per read of the pull request's text ("Pull request
-body"), each starting with "- ": what that reader caught, or "nothing". "Tested before this PR:" and
+body"), starting with "- " and never wrapped: what that reader caught, or "nothing". A resumed build
+copies the lines of the earlier session's reads from its report. "Tested before this PR:" and
 "After merge:" may say "none, <why>". A build that stopped early still has every line. With several
-branches, `Branch:` gives each one in full, `<branch> at <short sha>, <n> commits on <default
-branch>`, separated by semicolons; the script checks only what has that form.
+branches, `Branch:` gives each one's name and commit.
 
 The script refuses a report the builder can put right, naming everything wrong with it at once, and
 writes nothing: a missing line, a title that names another item, a count of reads that differs from
-the lines under it, a 0 with no reason, a commit that isn't the branch's tip, or more "PR text"
-helpers in the session's transcript than reads in the report. Fix the lines and file it again.
+the lines under it, a 0 with no reason, a `Usage:` or `Facts:` line the builder typed, a `Branch:`
+with neither a branch and its commit nor "none", a commit that isn't the branch's tip, or more
+"PR text" helpers in the session's transcript than reads in the report. Fix the lines and file it
+again.
 
 The script adds two lines after the block, which the builder never writes. `Usage:` is the session's
 time from its first transcript entry to the report, its model calls, its subagents' included, its
@@ -462,10 +464,11 @@ Manager reads it from there. The exports folder is wherever the owner mounts it,
 workbench; the script reads its path from `EXPORTS` or from the one line of
 `${XDG_CONFIG_HOME:-~/.config}/conventions/exports`, a file of its own beside the workbench's. A
 resumed item leaves two files, and the later one is the current report. The script refuses a block
-that is missing one of its fields, so a report file directly in `builds/` is always a whole one; a
-folder there, named for an item, holds its pictures, its bundle and its `port.txt`. With no exports
-path configured, a folder that is not there, or a file that can't be written, it prints the block
-and exits non-zero, and the owner pastes the block into the item's thread.
+that is missing one of its fields, so a report file directly in `builds/` is a whole one, unless it
+ends in `Facts: not measured: facts.py failed`: then nothing checked it. A folder there, named for
+an item, holds its pictures, its bundle and its `port.txt`. With no exports path configured, a
+folder that is not there, or a file that can't be written, it prints the block and exits non-zero,
+and the owner pastes the block into the item's thread.
 
 The Project Manager sees the branch and the merge and moves the item. Discussion of the build
 stays in the item's thread; the repository sees only the finished pull request.

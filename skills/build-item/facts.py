@@ -19,7 +19,7 @@ from itertools import dropwhile, takewhile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from usage import NotMeasured, session_transcript
+from usage import NotMeasured, session_transcript, subagent_transcripts
 
 REFUSED = 3
 READER = "PR text"
@@ -41,7 +41,8 @@ REQUIRED = (
     "Next:",
 )
 WRITTEN_BY_SCRIPT = ("Usage:", "Facts:")
-BRANCH_SHAPE = re.compile(r"(\S+) at ([0-9a-f]{7,40}), \d+ commits? on ")
+# A branch is the first word after "Branch:", or any with a slash; "CI green at <commit>" is none.
+NAMED_BRANCH = re.compile(r"(?:^ |(?=\S*/))(\S+) at ([0-9a-f]{7,40})\b")
 
 
 def field(lines: list[str], name: str) -> str | None:
@@ -53,7 +54,7 @@ def named_branches(lines: list[str]) -> dict[str, str]:
     """Each branch the report names, with the commit it gives; empty when it says "none"."""
     if says_no_branch(lines):
         return {}
-    return dict(BRANCH_SHAPE.findall(field(lines, "Branch:") or ""))
+    return dict(NAMED_BRANCH.findall(field(lines, "Branch:") or ""))
 
 
 def says_no_branch(lines: list[str]) -> bool:
@@ -76,7 +77,7 @@ def shape_problems(lines: list[str], item: str) -> list[str]:
     title = f"Build report, {item}"
     problems = []
     if not any(line == title or line.startswith(f"{title} ") for line in lines):
-        problems.append(f"no line starts with {title}")
+        problems.append(f'the title line must be "{title}"')
     problems += [f"no line starts with {name}" for name in REQUIRED if field(lines, name) is None]
     problems += [
         f"{name} is the script's to write; leave it out"
@@ -84,10 +85,7 @@ def shape_problems(lines: list[str], item: str) -> list[str]:
         if field(lines, name) is not None
     ]
     if not says_no_branch(lines) and not named_branches(lines):
-        problems.append(
-            'Branch: is missing, or gives neither "<branch> at <commit>, <n> commits on <default>" '
-            'nor "none"'
-        )
+        problems.append('Branch: is missing, or gives neither "<branch> at <commit>" nor "none"')
     return problems + reads_problems(lines)
 
 
@@ -95,11 +93,15 @@ def reads_problems(lines: list[str]) -> list[str]:
     reads, under = text_reads(lines), lines_under_reads(lines)
     if reads is None:
         return [f"{READS} is missing, or gives no number"]
+    problems = []
     if reads != under:
-        return [f'{READS} says {reads}, and {under} lines starting "- " are under it']
+        problems.append(
+            f"{READS} says {reads}, and {under} follow it: one unbroken line per read, each "
+            'starting "- ", directly under it'
+        )
     if reads == 0 and not re.search(r"[a-z]", field(lines, READS)):
-        return [f"{READS} 0 needs a reason: 0, <why>"]
-    return []
+        problems.append(f"{READS} 0 needs a reason: 0, <why>")
+    return problems
 
 
 def commit_problems(named: dict[str, str], tips: dict[str, str | NotMeasured]) -> list[str]:
@@ -120,7 +122,7 @@ def reader_problems(reads: int | None, helpers: list[str]) -> list[str]:
 
 
 def quoted(descriptions: list[str]) -> str:
-    return ", ".join(json.dumps(text) for text in descriptions)
+    return ", ".join(json.dumps(text, ensure_ascii=False) for text in descriptions)
 
 
 def branches_fact(
@@ -170,7 +172,7 @@ def helper_descriptions() -> tuple[list[str], NotMeasured | None]:
     except NotMeasured as reason:
         return [], reason
     helpers, unread = [], None
-    for path in sorted(transcript.with_suffix("").glob("subagents/*.jsonl")):
+    for path in subagent_transcripts(transcript):
         meta = path.with_suffix(".meta.json")
         try:
             helper = json.loads(meta.read_text(encoding="utf-8"))

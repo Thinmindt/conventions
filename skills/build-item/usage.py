@@ -10,7 +10,7 @@ Usage: python3 -I usage.py
 The session is $CLAUDE_CODE_SESSION_ID, the config folder $CLAUDE_CONFIG_DIR or ~/.claude, and now
 $SOURCE_DATE_EPOCH or the clock.
 Prints one line. build-item.sh writes the report even when this fails, so none is lost to it.
-facts.py finds the session's transcript through session_transcript() here.
+facts.py finds the session's transcript and its helpers' through the functions here.
 """
 
 import json
@@ -101,15 +101,22 @@ def session_transcript() -> Path:
     return transcripts[0]
 
 
+def subagent_transcripts(transcript: Path) -> list[Path]:
+    return sorted(transcript.with_suffix("").glob("subagents/*.jsonl"))
+
+
 def main() -> str:
     try:
         transcript = session_transcript()
     except NotMeasured as reason:
         return f"Usage: not measured: {reason}"
-    subagents = sorted(transcript.with_suffix("").glob("subagents/*.jsonl"))
     epoch = os.environ.get("SOURCE_DATE_EPOCH")
     now = datetime.fromtimestamp(int(epoch), UTC) if epoch else datetime.now(UTC)
-    return usage_line(read_entries(transcript), [read_entries(path) for path in subagents], now)
+    return usage_line(
+        read_entries(transcript),
+        [read_entries(path) for path in subagent_transcripts(transcript)],
+        now,
+    )
 
 
 if __name__ == "__main__":
