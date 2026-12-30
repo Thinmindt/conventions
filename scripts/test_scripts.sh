@@ -153,6 +153,7 @@ git -C "$birds" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
 git -C "$birds" checkout -q -b item/bird-counter-7
 git -C "$birds" commit -q --allow-empty -m "count"
 git -C "$birds" branch item/feeder
+git -C "$birds" branch hotfix
 git -C "$birds" commit -q --allow-empty -m "print the count"
 mkdir "$birds/drafts"
 touch "$birds/drafts/one.md" "$birds/drafts/two.md"
@@ -240,9 +241,9 @@ edited() { printf '%s\n' "$good" | sed "$@"; }
 helpers='helpers: 1 "PR text"; other helpers: "Criteria review — round 1 (conventions:item-reviewer)"'
 expect "report: the Facts line, printed" yes "$(holds "$(facts)" \
     "Facts: branches: item/bird-counter-7 at $tip, commits ahead of origin/main: 2; uncommitted files: 2 in */birds; $helpers")"
-block=$(edited "s/^Branch:.*/Branch: A: item\/bird-counter-7 at ${tip:0:7}, 2 commits on main. B: item\/feeder at $feeder, 1 commit on main; CI green at ${tip:0:7}/")
+block=$(edited "s/^Branch:.*/Branch: A: item\/bird-counter-7 at ${tip:0:7}, 2 commits on main, item\/feeder at $feeder, 1 commit on main. C: hotfix at $feeder, 1 commit on main; CI green at ${tip:0:7}/")
 expect "report: several branches" yes "$(holds "$(facts)" \
-    "branches: item/bird-counter-7 at $tip, commits ahead of origin/main: 2, item/feeder at $feeder, commits ahead of origin/main: 1; uncommitted")"
+    "branches: item/bird-counter-7 at $tip, commits ahead of origin/main: 2, item/feeder at $feeder, commits ahead of origin/main: 1, hotfix at $feeder, commits ahead of origin/main: 1; uncommitted")"
 block=$(edited "s/^Branch:.*/Branch: gone at abc1234, 2 commits on main; item\/feeder at $feeder, 1 commit on main/")
 expect "report: a branch that is not in the checkout" yes "$(holds "$(facts)" \
     "branches: gone not measured: fatal: 'refs/heads/gone'*, item/feeder at $feeder, commits ahead of origin/main: 1; uncommitted")"
@@ -313,9 +314,11 @@ expect "report refuses: more readers in the transcript than reads" yes \
 got=$(refused "$(edited '/^PR text reads/d; /^Branch:/d')")
 expect "report refuses: no PR text reads line" yes "$(holds "$got" "PR text reads: is missing")"
 expect "report refuses: no Branch line" yes "$(holds "$got" "Branch: is missing")"
-expect "report refuses: a commit that is not the tip of the second branch named" yes \
-    "$(holds "$(refused "$(edited 's/^Branch:.*/&; item\/feeder at abc1234, merged/')")" \
-        "Branch: item/feeder is at $feeder in git, not abc1234")"
+got=$(refused "$(edited 's/^Branch:.*/&; item\/feeder at abc1234, merged; hotfix at abc1234, 1 commit on main/')")
+for branch in item/feeder hotfix; do
+    expect "report refuses: a commit that is not the tip of a later branch, $branch" yes \
+        "$(holds "$got" "Branch: $branch is at $feeder in git, not abc1234")"
+done
 rm "$session/subagents/"*
 block=$(edited 's/^PR text reads: 1/PR text reads: 0, no pull request/; /^- first reader/d')
 expect "report: 0 reads with a reason, in a session with no helpers" yes \

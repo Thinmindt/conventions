@@ -41,8 +41,8 @@ REQUIRED = (
     "Next:",
 )
 WRITTEN_BY_SCRIPT = ("Usage:", "Facts:")
-# A branch is the first word after "Branch:", or any with a slash; "CI green at <commit>" is none.
-NAMED_BRANCH = re.compile(r"(?:^ |(?=\S*/))(\S+) at ([0-9a-f]{7,40})\b")
+# A branch follows "Branch:", a semicolon or a colon, or has a slash; "green at <commit>" is none.
+NAMED_BRANCH = re.compile(r"(?:(?:^|[;:]) |(?=\S*/))(\S+) at ([0-9a-f]{7,40})\b")
 
 
 def field(lines: list[str], name: str) -> str | None:

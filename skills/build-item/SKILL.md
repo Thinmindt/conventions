@@ -438,7 +438,8 @@ catdetector's checklist), with each picture named by what it shows and not by it
 body"), starting with "- " and never wrapped: what that reader caught, or "nothing". A resumed build
 copies the lines of the earlier session's reads from its report. "Tested before this PR:" and
 "After merge:" may say "none, <why>". A build that stopped early still has every line. With several
-branches, `Branch:` gives each one's name and commit.
+branches, `Branch:` gives each one as `<branch> at <short sha>`, separated by semicolons; the script
+checks no other form.
 
 The script refuses a report the builder can put right, naming everything wrong with it at once, and
 writes nothing: a missing line, a title that names another item, a count of reads that differs from
