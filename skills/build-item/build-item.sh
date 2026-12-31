@@ -6,17 +6,16 @@
 # gates: runs the repository's own gate, scripts/check.sh.
 # cites [<commit>]: checks every file:line in the text on stdin against the commit (HEAD by
 #        default): the file is tracked, the path names one file, the lines exist.
-# report <item-id>: reads the Build report on stdin, adds the session's Usage line (usage.py) and
-#        writes both to <exports>/builds/<timestamp>-<item-id>.md, where the Project Manager reads
-#        them, and prints the Usage line. Without an exports path it prints the block and the line
-#        and exits non-zero, so the owner can paste them instead.
+# report <item-id>: reads the Build report on stdin, run from the checkout that holds its branch.
+#        Refuses one whose lines are missing or disagree with git or with the session's helper runs
+#        (facts.py), adds the session's Usage line (usage.py) and the Facts line, writes it all to
+#        <exports>/builds/<timestamp>-<item-id>.md, where the Project Manager reads it, and prints
+#        the two lines. Without an exports path, or when the file can't be written, it prints the
+#        block and the lines and exits non-zero, so the owner can paste them instead.
 # The workbench path is $WORKBENCH, or the one line of
 # ${XDG_CONFIG_HOME:-~/.config}/conventions/workbench; the exports path is $EXPORTS, or the one
 # line of ${XDG_CONFIG_HOME:-~/.config}/conventions/exports. Each is its own file.
 set -euo pipefail
-
-# The lines every Build report starts with, after its "Build report, <item-id>" title.
-report_fields=("Branch:" "Rounds:" "Criteria:" "Live checks:" "Practices:" "Gates:" "Lessons:" "Out of scope, seen:" "Documents:" "Retrospective:" "Next:")
 
 # The value of one string key in the plugin manifest on stdin.
 manifest_value() {
@@ -35,15 +34,6 @@ stamp() {
     else
         date -u +%Y-%m-%dT%H%M%SZ
     fi
-}
-
-# Whether some line of $2 starts with $1.
-has_line() {
-    local line
-    while IFS= read -r line; do
-        case $line in "$1"*) return 0 ;; esac
-    done <<<"$2"
-    return 1
 }
 
 # A path the owner configures outside every project: the variable named by $2, or the one line
@@ -116,16 +106,16 @@ report)
     [ -n "$id" ] || { echo "usage: build-item.sh report <item-id> < report" >&2; exit 2; }
     block=$(cat)
     [ -n "$block" ] || { echo "no report on stdin" >&2; exit 2; }
-    missing=()
-    for field in "Build report, $id" "${report_fields[@]}"; do
-        has_line "$field" "$block" || missing+=("$field")
-    done
-    if [ "${#missing[@]}" -gt 0 ]; then
-        echo "not a Build report for $id: no line starts with ${missing[*]}" >&2
-        exit 1
-    fi
+    status=0
+    facts=$(python3 -I "$(dirname "$0")/facts.py" "$id" <<<"$block") || status=$?
+    case $status in
+    0) ;;
+    3) exit 1 ;;
+    *) facts="Facts: not measured: facts.py failed" ;;
+    esac
     usage=$(python3 -I "$(dirname "$0")/usage.py") || usage="Usage: not measured: usage.py failed"
-    block=$(printf '%s\n%s' "$block" "$usage")
+    added=$(printf '%s\n%s' "$usage" "$facts")
+    block=$(printf '%s\n%s' "$block" "$added")
     # From here on, a failure prints the block so nothing is lost: the owner pastes it instead.
     if ! exports=$(configured exports EXPORTS); then
         printf '%s\n' "$block"
@@ -136,12 +126,17 @@ report)
         printf '%s\n' "$block"
         exit 2
     fi
-    # Not mkdir -p: on a UNC path like //host/share/exports it tries to create //host and fails.
-    [ -d "$exports/builds" ] || mkdir "$exports/builds"
     file=$exports/builds/$(stamp)-$id.md
-    printf '%s\n' "$block" >"$file"
+    # Not mkdir -p: on a UNC path like //host/share/exports it tries to create //host and fails.
+    if ! { [ -d "$exports/builds" ] || mkdir "$exports/builds"; } || ! printf '%s\n' "$block" >"$file"; then
+        # A cut-short file would pass for a whole report.
+        rm -f "$file" 2>/dev/null || true
+        echo "could not write $file" >&2
+        printf '%s\n' "$block"
+        exit 2
+    fi
     echo "report=$file"
-    printf '%s\n' "$usage"
+    printf '%s\n' "$added"
     ;;
 *)
     echo "usage: build-item.sh version | locate <item-id> | gates | cites [<commit>] | report <item-id>" >&2

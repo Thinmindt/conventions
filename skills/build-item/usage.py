@@ -10,6 +10,7 @@ Usage: python3 -I usage.py
 The session is $CLAUDE_CODE_SESSION_ID, the config folder $CLAUDE_CONFIG_DIR or ~/.claude, and now
 $SOURCE_DATE_EPOCH or the clock.
 Prints one line. build-item.sh writes the report even when this fails, so none is lost to it.
+facts.py finds the session's transcript and its helpers' through the functions here.
 """
 
 import json
@@ -26,6 +27,10 @@ TOKEN_KINDS = {
     "cache_creation_input_tokens": "cache writes",
     "cache_read_input_tokens": "cache reads",
 }
+
+
+class NotMeasured(Exception):
+    """Why something could not be read."""
 
 
 def model_calls(entries: Iterable[dict]) -> list[dict]:
@@ -85,19 +90,33 @@ def read_entries(path: Path) -> list[dict]:
     return entries
 
 
-def main() -> str:
+def session_transcript() -> Path:
     session = os.environ.get("CLAUDE_CODE_SESSION_ID")
     if not session:
-        return "Usage: not measured: CLAUDE_CODE_SESSION_ID is not set"
+        raise NotMeasured("CLAUDE_CODE_SESSION_ID is not set")
     projects = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
     transcripts = sorted(projects.glob(f"*/{session}.jsonl"))
     if not transcripts:
-        return f"Usage: not measured: no transcript for session {session} under {projects}"
-    transcript = transcripts[0]
-    subagents = sorted(transcript.with_suffix("").glob("subagents/*.jsonl"))
+        raise NotMeasured(f"no transcript for session {session} under {projects}")
+    return transcripts[0]
+
+
+def subagent_transcripts(transcript: Path) -> list[Path]:
+    return sorted(transcript.with_suffix("").glob("subagents/*.jsonl"))
+
+
+def main() -> str:
+    try:
+        transcript = session_transcript()
+    except NotMeasured as reason:
+        return f"Usage: not measured: {reason}"
     epoch = os.environ.get("SOURCE_DATE_EPOCH")
     now = datetime.fromtimestamp(int(epoch), UTC) if epoch else datetime.now(UTC)
-    return usage_line(read_entries(transcript), [read_entries(path) for path in subagents], now)
+    return usage_line(
+        read_entries(transcript),
+        [read_entries(path) for path in subagent_transcripts(transcript)],
+        now,
+    )
 
 
 if __name__ == "__main__":
